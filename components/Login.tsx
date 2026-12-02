@@ -1,6 +1,8 @@
 'use client';
-import { useState } from 'react';
-import { sb } from '@/lib/supabase';
+import { useEffect, useState } from 'react';
+import { sb, cleanUrl, isDemo } from '@/lib/supabase';
+
+type Provider = 'google' | 'apple' | 'azure' | 'facebook';
 
 /* ---------- 共用登入邏輯：Google、免密碼連結、密碼 ---------- */
 function useAuth() {
@@ -8,9 +10,18 @@ function useAuth() {
   const [mode, setMode] = useState<'link' | 'pw'>('link'); const [pwMode, setPwMode] = useState<'in' | 'up'>('in');
   const [msg, setMsg] = useState(''); const [ok, setOk] = useState(false); const [busy, setBusy] = useState(false);
   const back = () => location.origin + '/';
-  const google = async () => {
-    setMsg(''); const { error } = await sb().auth.signInWithOAuth({ provider: 'google', options: { redirectTo: back() } });
-    if (error) setMsg(error.message.includes('not enabled') ? 'Google 登入尚未啟用，請先用 Email 登入。' : error.message);
+  // 只顯示 Supabase 已經啟用的第三方登入；在 Supabase 開啟後按鈕就會自動出現
+  const [providers, setProviders] = useState<Provider[]>([]);
+  useEffect(() => {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL; const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (isDemo() || !url || !key) return;
+    fetch(cleanUrl(url) + '/auth/v1/settings', { headers: { apikey: key.trim() } }).then(r => r.json()).then(j => {
+      const ex = j?.external || {}; setProviders((['google', 'apple', 'azure', 'facebook'] as Provider[]).filter(p => ex[p]));
+    }).catch(() => {});
+  }, []);
+  const social = async (provider: Provider) => {
+    setMsg(''); const { error } = await sb().auth.signInWithOAuth({ provider, options: { redirectTo: back(), scopes: provider === 'azure' ? 'email' : undefined } });
+    if (error) setMsg(error.message);
   };
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setMsg(''); setOk(false);
@@ -32,19 +43,27 @@ function useAuth() {
     const { error } = await sb().auth.resetPasswordForEmail(email, { redirectTo: back() });
     setMsg(error ? error.message : '已寄出重設密碼信。');
   };
-  return { email, setEmail, pw, setPw, mode, setMode, pwMode, setPwMode, msg, ok, busy, google, submit, reset };
+  return { email, setEmail, pw, setPw, mode, setMode, pwMode, setPwMode, msg, ok, busy, providers, social, submit, reset };
 }
 
 const GoogleIcon = () => (
   <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" /><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" /><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z" /><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" /></svg>
 );
 
+const PNAME: Record<Provider, string> = { google: 'Google', apple: 'Apple', azure: 'Microsoft（Outlook / Hotmail）', facebook: 'Facebook' };
+function PIcon({ p }: { p: Provider }) {
+  if (p === 'google') return <GoogleIcon />;
+  if (p === 'apple') return <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8s2 .8 3.4.8c1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9-.1 0-2.7-1-2.7-4.1zM13.9 4.9c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.3 2-1.1 3.1 1.1.1 2.3-.6 3-1.5z" /></svg>;
+  if (p === 'azure') return <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#F25022" d="M2 2h9.5v9.5H2z" /><path fill="#7FBA00" d="M12.5 2H22v9.5h-9.5z" /><path fill="#00A4EF" d="M2 12.5h9.5V22H2z" /><path fill="#FFB900" d="M12.5 12.5H22V22h-9.5z" /></svg>;
+  return <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#1877F2" d="M24 12a12 12 0 1 0-13.9 11.9v-8.4h-3V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12z" /></svg>;
+}
+
 function AuthForm({ a }: { a: ReturnType<typeof useAuth> }) {
   return (
     <form className="auth" onSubmit={a.submit}>
-      <button type="button" className="g-btn" onClick={a.google}><GoogleIcon />使用 Google 帳號登入</button>
-      <div className="or"><span>或用 Email</span></div>
-      <label>Email<input type="email" autoComplete="email" required value={a.email} onChange={e => a.setEmail(e.target.value)} placeholder="you@gmail.com" /></label>
+      {a.providers.map(p => <button key={p} type="button" className="g-btn" onClick={() => a.social(p)}><PIcon p={p} />使用 {PNAME[p]} 登入</button>)}
+      {a.providers.length > 0 && <div className="or"><span>或用任何 Email（Gmail、Yahoo、Outlook 都可以）</span></div>}
+      <label>Email<input type="email" autoComplete="email" required value={a.email} onChange={e => a.setEmail(e.target.value)} placeholder="Gmail、Yahoo、Outlook 等任何信箱" /></label>
       {a.mode === 'pw' && <label>密碼<input type="password" minLength={6} required autoComplete={a.pwMode === 'in' ? 'current-password' : 'new-password'} value={a.pw} onChange={e => a.setPw(e.target.value)} /></label>}
       <button className="pri block" disabled={a.busy}>{a.busy ? '處理中…' : a.mode === 'link' ? '寄送登入連結' : a.pwMode === 'in' ? '登入' : '建立帳號'}</button>
       {a.msg && <p className={'auth-msg' + (a.ok ? ' ok' : '')}>{a.msg}</p>}
@@ -57,7 +76,7 @@ function AuthForm({ a }: { a: ReturnType<typeof useAuth> }) {
               {a.pwMode === 'in' && <button type="button" className="link" onClick={a.reset}>忘記密碼</button>}
             </>}
       </div>
-      <p className="note center">第一次使用？輸入 Email 收到連結就會自動建立帳號。</p>
+      <p className="note center">第一次使用？輸入 Email 收到連結就會自動建立帳號，不用另外註冊。</p>
     </form>
   );
 }
