@@ -11,7 +11,7 @@ function useAuth() {
   const [email, setEmail] = useState(''); const [pw, setPw] = useState('');
   const [mode, setMode] = useState<'link' | 'pw'>('pw'); const [pwMode, setPwMode] = useState<'in' | 'up'>('in');
   const [msg, setMsg] = useState(''); const [ok, setOk] = useState(false); const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState(false); const [code, setCode] = useState('');
+  const [sent, setSent] = useState(false); const [code, setCode] = useState(''); const [show, setShow] = useState(false);
   const back = () => location.origin + '/';
   // 只顯示 Supabase 已經啟用的第三方登入；在 Supabase 開啟後按鈕就會自動出現
   const [providers, setProviders] = useState<Provider[]>([]);
@@ -35,7 +35,10 @@ function useAuth() {
       else { setOk(true); setSent(true); setMsg(OTP ? `已寄到 ${email}，請輸入信中的 6 位數驗證碼，或直接點信中連結。` : `登入連結已寄到 ${email}，點連結就會在瀏覽器登入。iPhone 主畫面的 App 請登入後到「設定」設一組密碼，再用密碼登入。`); }
     } else {
       const r = pwMode === 'in' ? await s.auth.signInWithPassword({ email, password: pw }) : await s.auth.signUp({ email, password: pw, options: { emailRedirectTo: back() } });
-      if (r.error) setMsg(r.error.message === 'Invalid login credentials' ? 'Email 或密碼錯誤' : r.error.message);
+      if (r.error) setMsg(
+        r.error.message === 'Invalid login credentials' ? 'Email 或密碼錯誤。如果這個帳號之前是用信件連結登入、或在旅購註冊的，可能還沒設過這組密碼，請按下方「忘記密碼」重設。'
+        : /not confirmed/i.test(r.error.message) ? '這個 Email 還沒完成確認，請到信箱點確認連結（找不到可按「還沒有帳號？註冊」重寄）。'
+        : /rate|limit/i.test(r.error.message) ? '嘗試太頻繁了，請稍後再試。' : r.error.message);
       else if (pwMode === 'up' && r.data.user && (r.data.user.identities?.length ?? 1) === 0) setMsg('這個 Email 已經註冊過了，請直接登入，或改用「免密碼登入」。');
       else if (pwMode === 'up' && !r.data.session) { setOk(true); setPwMode('in'); setMsg('已寄出確認信。點信中的連結完成確認後，回到這裡用剛才的密碼登入。'); }
     }
@@ -52,7 +55,7 @@ function useAuth() {
     const { error } = await sb().auth.resetPasswordForEmail(email, { redirectTo: back() });
     setMsg(error ? error.message : '已寄出重設密碼信。');
   };
-  return { email, setEmail, pw, setPw, mode, setMode, pwMode, setPwMode, msg, ok, busy, providers, social, submit, reset, sent, setSent, code, setCode, verify };
+  return { email, setEmail, pw, setPw, mode, setMode, pwMode, setPwMode, msg, ok, busy, providers, social, submit, reset, sent, setSent, code, setCode, verify, show, setShow };
 }
 
 const GoogleIcon = () => (
@@ -73,7 +76,10 @@ function AuthForm({ a }: { a: ReturnType<typeof useAuth> }) {
       {a.providers.map(p => <button key={p} type="button" className="g-btn" onClick={() => a.social(p)}><PIcon p={p} />使用 {PNAME[p]} 登入</button>)}
       {a.providers.length > 0 && <div className="or"><span>或用任何 Email（Gmail、Yahoo、Outlook 都可以）</span></div>}
       <label>Email<input type="email" autoComplete="email" required value={a.email} onChange={e => a.setEmail(e.target.value)} placeholder="Gmail、Yahoo、Outlook 等任何信箱" /></label>
-      {a.mode === 'pw' && <label>密碼<input type="password" minLength={6} required autoComplete={a.pwMode === 'in' ? 'current-password' : 'new-password'} value={a.pw} onChange={e => a.setPw(e.target.value)} /></label>}
+      {a.mode === 'pw' && <label>密碼<span className="pw-wrap"><input type={a.show ? 'text' : 'password'} minLength={6} required autoComplete={a.pwMode === 'in' ? 'current-password' : 'new-password'} value={a.pw} onChange={e => a.setPw(e.target.value)} />
+        <button type="button" className="eye" aria-label={a.show ? '隱藏密碼' : '顯示密碼'} aria-pressed={a.show} onClick={() => a.setShow(!a.show)}>
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" strokeWidth="2" /><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" strokeWidth="2" />{!a.show && <path d="M4 4l16 16" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />}</svg>
+        </button></span></label>}
       <button className={a.mode === 'link' && a.sent ? 'block' : 'pri block'} disabled={a.busy}>{a.busy ? '處理中…' : a.mode === 'link' ? (a.sent ? '重新寄送' : OTP ? '寄送驗證碼' : '寄送登入連結') : a.pwMode === 'in' ? '登入' : '建立帳號'}</button>
       {a.msg && <p className={'auth-msg' + (a.ok ? ' ok' : '')}>{a.msg}</p>}
       {OTP && a.mode === 'link' && a.sent && (
@@ -86,7 +92,7 @@ function AuthForm({ a }: { a: ReturnType<typeof useAuth> }) {
         {a.mode === 'link'
           ? <button type="button" className="link" onClick={() => a.setMode('pw')}>改用密碼登入／註冊</button>
           : <>
-              <button type="button" className="link" onClick={() => a.setMode('link')}>忘了密碼或沒設過？寄登入連結</button>
+              <button type="button" className="link" onClick={() => a.setMode('link')}>改用信件連結登入</button>
               <button type="button" className="link" onClick={() => a.setPwMode(a.pwMode === 'in' ? 'up' : 'in')}>{a.pwMode === 'in' ? '還沒有帳號？註冊' : '已有帳號？登入'}</button>
               {a.pwMode === 'in' && <button type="button" className="link" onClick={a.reset}>忘記密碼</button>}
             </>}
@@ -126,9 +132,7 @@ export function LoginV2() {
     <main className="lg lg2">
       <section className="lg2-art">
         <div className="lg-brand light"><span className="lg-logo">$</span>每日預算</div>
-        <h1>花得安心，<br />存得有感。</h1>
-        <p>設定月預算，每天自動算出今天還能花多少。</p>
-        <JarArt />
+        <div className="lg2-head"><div><h1>花得安心，<br />存得有感。</h1><p>設定月預算，每天自動算出今天還能花多少。</p></div><JarArt /></div>
         <ul className="feat2">{FEATURES.map(([d, t]) => <li key={t}><Ico d={d} />{t}</li>)}</ul>
       </section>
       <section className="lg2-form"><h2>登入或註冊</h2><AuthForm a={a} /></section>
