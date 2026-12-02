@@ -3,11 +3,13 @@ import { useEffect, useState } from 'react';
 import { sb, cleanUrl, isDemo } from '@/lib/supabase';
 
 type Provider = 'google' | 'apple' | 'azure' | 'facebook';
+// 信件範本含 {{ .Token }} 時（需自訂 SMTP）才開啟驗證碼輸入
+const OTP = process.env.NEXT_PUBLIC_EMAIL_OTP === '1';
 
 /* ---------- 共用登入邏輯：Google、免密碼連結、密碼 ---------- */
 function useAuth() {
   const [email, setEmail] = useState(''); const [pw, setPw] = useState('');
-  const [mode, setMode] = useState<'link' | 'pw'>('link'); const [pwMode, setPwMode] = useState<'in' | 'up'>('in');
+  const [mode, setMode] = useState<'link' | 'pw'>('pw'); const [pwMode, setPwMode] = useState<'in' | 'up'>('in');
   const [msg, setMsg] = useState(''); const [ok, setOk] = useState(false); const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false); const [code, setCode] = useState('');
   const back = () => location.origin + '/';
@@ -30,12 +32,12 @@ function useAuth() {
     if (mode === 'link') {
       const { error } = await s.auth.signInWithOtp({ email, options: { emailRedirectTo: back() } });
       if (error) setMsg(/rate|seconds|limit/i.test(error.message) ? '寄信次數暫時達到上限（每小時只能寄幾封）。請稍後再試，或改用密碼登入。' : error.message);
-      else { setOk(true); setSent(true); setMsg(`已寄到 ${email}。在主畫面 App 裡請輸入信中的 6 位數驗證碼；用瀏覽器開的話也可以直接點信中連結。`); }
+      else { setOk(true); setSent(true); setMsg(OTP ? `已寄到 ${email}，請輸入信中的 6 位數驗證碼，或直接點信中連結。` : `登入連結已寄到 ${email}，點連結就會在瀏覽器登入。iPhone 主畫面的 App 請登入後到「設定」設一組密碼，再用密碼登入。`); }
     } else {
       const r = pwMode === 'in' ? await s.auth.signInWithPassword({ email, password: pw }) : await s.auth.signUp({ email, password: pw, options: { emailRedirectTo: back() } });
       if (r.error) setMsg(r.error.message === 'Invalid login credentials' ? 'Email 或密碼錯誤' : r.error.message);
       else if (pwMode === 'up' && r.data.user && (r.data.user.identities?.length ?? 1) === 0) setMsg('這個 Email 已經註冊過了，請直接登入，或改用「免密碼登入」。');
-      else if (pwMode === 'up' && !r.data.session) { setOk(true); setMsg('已寄出確認信，請到信箱點連結。'); }
+      else if (pwMode === 'up' && !r.data.session) { setOk(true); setPwMode('in'); setMsg('已寄出確認信。點信中的連結完成確認後，回到這裡用剛才的密碼登入。'); }
     }
     setBusy(false);
   };
@@ -72,9 +74,9 @@ function AuthForm({ a }: { a: ReturnType<typeof useAuth> }) {
       {a.providers.length > 0 && <div className="or"><span>或用任何 Email（Gmail、Yahoo、Outlook 都可以）</span></div>}
       <label>Email<input type="email" autoComplete="email" required value={a.email} onChange={e => a.setEmail(e.target.value)} placeholder="Gmail、Yahoo、Outlook 等任何信箱" /></label>
       {a.mode === 'pw' && <label>密碼<input type="password" minLength={6} required autoComplete={a.pwMode === 'in' ? 'current-password' : 'new-password'} value={a.pw} onChange={e => a.setPw(e.target.value)} /></label>}
-      <button className={a.mode === 'link' && a.sent ? 'block' : 'pri block'} disabled={a.busy}>{a.busy ? '處理中…' : a.mode === 'link' ? (a.sent ? '重新寄送' : '寄送驗證碼') : a.pwMode === 'in' ? '登入' : '建立帳號'}</button>
+      <button className={a.mode === 'link' && a.sent ? 'block' : 'pri block'} disabled={a.busy}>{a.busy ? '處理中…' : a.mode === 'link' ? (a.sent ? '重新寄送' : OTP ? '寄送驗證碼' : '寄送登入連結') : a.pwMode === 'in' ? '登入' : '建立帳號'}</button>
       {a.msg && <p className={'auth-msg' + (a.ok ? ' ok' : '')}>{a.msg}</p>}
-      {a.mode === 'link' && a.sent && (
+      {OTP && a.mode === 'link' && a.sent && (
         <div className="otp">
           <label>驗證碼<input inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="6 位數字" value={a.code} onChange={e => a.setCode(e.target.value.replace(/\D/g, ''))} /></label>
           <button type="button" className="pri" disabled={a.busy} onClick={a.verify}>驗證並登入</button>
@@ -82,14 +84,14 @@ function AuthForm({ a }: { a: ReturnType<typeof useAuth> }) {
       )}
       <div className="auth-links">
         {a.mode === 'link'
-          ? <button type="button" className="link" onClick={() => a.setMode('pw')}>改用密碼登入</button>
+          ? <button type="button" className="link" onClick={() => a.setMode('pw')}>改用密碼登入／註冊</button>
           : <>
-              <button type="button" className="link" onClick={() => a.setMode('link')}>改用免密碼登入</button>
+              <button type="button" className="link" onClick={() => a.setMode('link')}>忘了密碼或沒設過？寄登入連結</button>
               <button type="button" className="link" onClick={() => a.setPwMode(a.pwMode === 'in' ? 'up' : 'in')}>{a.pwMode === 'in' ? '還沒有帳號？註冊' : '已有帳號？登入'}</button>
               {a.pwMode === 'in' && <button type="button" className="link" onClick={a.reset}>忘記密碼</button>}
             </>}
       </div>
-      <p className="note center">第一次使用？輸入 Email 收到驗證碼就會自動建立帳號，不用另外註冊。登入後可到「設定」設一組密碼，之後就不用每次收信。</p>
+      <p className="note center">第一次使用請按「還沒有帳號？註冊」，到信箱點確認連結後，回到這裡用密碼登入即可。</p>
     </form>
   );
 }
