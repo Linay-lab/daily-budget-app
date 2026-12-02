@@ -71,14 +71,14 @@ function Login() {
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setMsg('');
     const s = sb();
-    const r = mode === 'in' ? await s.auth.signInWithPassword({ email, password: pw }) : await s.auth.signUp({ email, password: pw, options: { emailRedirectTo: location.origin } });
+    const r = mode === 'in' ? await s.auth.signInWithPassword({ email, password: pw }) : await s.auth.signUp({ email, password: pw, options: { emailRedirectTo: location.origin + '/' } });
     if (r.error) setMsg(r.error.message === 'Invalid login credentials' ? 'Email 或密碼錯誤' : r.error.message);
     else if (mode === 'up' && !r.data.session) setMsg('已寄出確認信，請到信箱點連結後再登入。');
     setBusy(false);
   }
   async function reset() {
     if (!email) { setMsg('請先輸入 Email'); return; }
-    const { error } = await sb().auth.resetPasswordForEmail(email, { redirectTo: location.origin });
+    const { error } = await sb().auth.resetPasswordForEmail(email, { redirectTo: location.origin + '/' });
     setMsg(error ? error.message : '已寄出重設密碼信。');
   }
   return (
