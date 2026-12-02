@@ -38,6 +38,21 @@ export const useData = () => { const c = useContext(C); if (!c) throw new Error(
 
 function fail(e: { message: string } | null) { if (e) throw new Error(e.message); }
 
+// 第一次登入的初始化：同一時間只跑一次，避免重複建立（之前的 duplicate key 錯誤）
+let setupOnce: Promise<void> | null = null;
+function firstSetup() {
+  if (!setupOnce) setupOnce = (async () => {
+    const s = sb(); const { data: u } = await s.auth.getUser(); if (!u?.user) return;
+    const { data, error } = await s.from('profiles').upsert({ id: u.user.id }, { onConflict: 'id', ignoreDuplicates: true }).select();
+    fail(error);
+    if (data && data.length) {
+      const { data: acc } = await s.from('accounts').select('id').limit(1);
+      if (!acc?.length) fail((await s.from('accounts').insert({ name: '錢包現金', type: 'cash', base: 0 })).error);
+    }
+  })().finally(() => { setupOnce = null; });
+  return setupOnce;
+}
+
 export function DataProvider({ children }: { children: ReactNode }) {
   const [d, setD] = useState<Data>(empty);
   const [loading, setLoading] = useState(true);
@@ -62,13 +77,16 @@ export function DataProvider({ children }: { children: ReactNode }) {
       for (const x of [p, a, r, rc, mb, ov, cb]) fail(x.error);
       // 第一次登入：建立設定與一個現金帳戶（不在 auth.users 加觸發器，避免影響同專案的其他 App）
       if (!p.data) {
-        const { data: u } = await s.auth.getUser();
-        if (u?.user) {
-          fail((await s.from('profiles').insert({ id: u.user.id })).error);
-          if (!a.data?.length) fail((await s.from('accounts').insert({ name: '錢包現金', type: 'cash', base: 0 })).error);
-          p = await s.from('profiles').select('*').maybeSingle(); fail(p.error);
-          a = await s.from('accounts').select('*').order('created_at'); fail(a.error);
-        }
+        await firstSetup();
+        p = await s.from('profiles').select('*').maybeSingle(); fail(p.error);
+        a = await s.from('accounts').select('*').order('created_at'); fail(a.error);
+      }
+      // 清掉之前同時建立造成的重複「錢包現金」（只刪沒有任何紀錄、餘額 0 的多餘那幾個）
+      const cash = (a.data || []).filter((x: any) => x.name === '錢包現金' && x.type === 'cash' && Number(x.base) === 0);
+      const extra = cash.slice(1).filter((x: any) => !txs.some(t => t.account_id === x.id || t.to_account_id === x.id));
+      if (extra.length) {
+        await s.from('accounts').delete().in('id', extra.map((x: any) => x.id));
+        a = await s.from('accounts').select('*').order('created_at'); fail(a.error);
       }
       const map = (rows: any[], k: string) => Object.fromEntries((rows || []).map(x => [x[k], Number(x.amount)]));
       setD({

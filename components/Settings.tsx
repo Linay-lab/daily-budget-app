@@ -18,6 +18,7 @@ export default function Settings({ email }: { email: string }) {
   const [rk, setRk] = useState(''); const [ra, setRa] = useState<'exclude' | 'delete'>('exclude');
   const [fn, setFn] = useState(''); const [fa, setFa] = useState(''); const [fd, setFd] = useState('5'); const [fc, setFc] = useState('居家'); const [facc, setFacc] = useState('');
   const [code, setCode] = useState(D.profile?.carrier_code || '');
+  const [npw, setNpw] = useState('');
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const endpoint = origin + '/api/ingest';
   const token = D.profile?.ingest_token || '';
@@ -134,6 +135,14 @@ export default function Settings({ email }: { email: string }) {
             <li>帳本會從通知文字自動找出金額。同一筆之後匯入載具時會自動配對，不會重複。</li>
           </ol>
         </details>
+      </section>
+
+      <section className="card">
+        <h2>登入密碼</h2>
+        <p className="note">設一組密碼，之後在主畫面 App 用「改用密碼登入」就能直接進來，不用每次收信。</p>
+        <form className="row" style={{ marginTop: 10 }} onSubmit={async e => { e.preventDefault(); if (npw.length < 6) { toast('密碼至少 6 個字'); return; } if (await run(async () => { const { error } = await sb().auth.updateUser({ password: npw }); if (error) throw error; }, '密碼已設定')) setNpw(''); }}>
+          <input className="grow" type="password" autoComplete="new-password" minLength={6} placeholder="至少 6 個字" value={npw} onChange={e => setNpw(e.target.value)} /><button className="pri">儲存</button>
+        </form>
       </section>
 
       <section className="card">

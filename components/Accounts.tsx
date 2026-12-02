@@ -38,30 +38,33 @@ export default function Accounts() {
       </section>
 
       <section className="card">
-        <h2>提款／轉帳／繳卡費</h2>
-        <div className="row"><button className="mini" onClick={() => { setFrom(pick('bank')); setTo(pick('cash')); }}>ATM 提款</button><button className="mini" onClick={() => { setFrom(pick('bank')); setTo(pick('card')); }}>繳信用卡費</button></div>
-        <form className="grid2" onSubmit={async e => {
-          e.preventDefault(); const a = Number(amt); if (!(a > 0) || !from || !to || from === to) return;
-          const ta = D.accounts.find(x => x.id === to), fa = D.accounts.find(x => x.id === from);
-          const nm = ta?.type === 'card' ? '繳信用卡費' : ta?.type === 'cash' && fa?.type === 'bank' ? 'ATM 提款' : '轉帳';
-          if (await run(() => D.addTx({ date: xd, amount: a, name: nm, kind: 'xfer', source: 'manual', account_id: from, to_account_id: to }), '已記錄' + nm)) setAmt('');
-        }}>
-          <label>從<select value={from} onChange={e => setFrom(e.target.value)}><option value="">選擇</option>{D.accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
-          <label>到<select value={to} onChange={e => setTo(e.target.value)}><option value="">選擇</option>{D.accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
-          <label>金額<input type="number" inputMode="numeric" value={amt} onChange={e => setAmt(e.target.value)} /></label>
-          <label>日期<input type="date" value={xd} onChange={e => setXd(e.target.value)} /></label>
-          <button className="pri full">記錄</button>
-        </form>
-      </section>
-
-      <section className="card">
         <h2>新增帳戶</h2>
+        <p className="note" style={{ marginTop: 0 }}>把你的銀行帳戶、信用卡、悠遊卡／電子支付都加進來。記帳時選「付款方式」，各帳戶的餘額就會自動扣。</p>
         <form className="grid2" onSubmit={async e => { e.preventDefault(); const v = Number(bal) || 0; if (!name.trim()) return; if (await run(() => D.addAccount({ name: name.trim(), type, base: type === 'card' ? -v : v, base_date: D.today, base_ts: new Date().toISOString() }), '已新增帳戶')) { setName(''); setBal('0'); } }}>
           <label className="full">名稱<input value={name} onChange={e => setName(e.target.value)} placeholder="國泰世華 薪轉戶" /></label>
           <label>類型<select value={type} onChange={e => setType(e.target.value as any)}><option value="bank">銀行帳戶</option><option value="card">信用卡</option><option value="cash">現金／電子支付</option></select></label>
           <label>{type === 'card' ? '目前應繳' : '目前餘額'}<input type="number" value={bal} onChange={e => setBal(e.target.value)} /></label>
           <button className="pri full">新增</button>
         </form>
+      </section>
+
+      <section className="card">
+        <h2>錢在帳戶之間移動</h2>
+        <p className="note" style={{ marginTop: 0 }}>從銀行領現金、繳信用卡費、帳戶互轉時記在這裡。這不是花費，<b>不會算進每日預算</b>，只會更新兩邊的餘額。</p>
+        {D.accounts.length < 2 ? <p className="empty">先在上面新增第二個帳戶（例如銀行或信用卡），才能記錄帳戶之間的移動。</p> : <>
+        <div className="row" style={{ marginTop: 10 }}><button className="mini" type="button" onClick={() => { setFrom(pick('bank')); setTo(pick('cash')); }}>ATM 領錢</button><button className="mini" type="button" onClick={() => { setFrom(pick('bank')); setTo(pick('card')); }}>繳信用卡費</button></div>
+        <form className="grid2" onSubmit={async e => {
+          e.preventDefault(); const a = Number(amt); if (!(a > 0) || !from || !to || from === to) return;
+          const ta = D.accounts.find(x => x.id === to), fa = D.accounts.find(x => x.id === from);
+          const nm = ta?.type === 'card' ? '繳信用卡費' : ta?.type === 'cash' && fa?.type === 'bank' ? 'ATM 提款' : '轉帳';
+          if (await run(() => D.addTx({ date: xd, amount: a, name: nm, kind: 'xfer', source: 'manual', account_id: from, to_account_id: to }), '已記錄' + nm)) setAmt('');
+        }}>
+          <label>錢從哪裡出去<select value={from} onChange={e => { setFrom(e.target.value); if (e.target.value === to) setTo(''); }}><option value="">選擇帳戶</option>{D.accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+          <label>錢進到哪裡<select value={to} onChange={e => setTo(e.target.value)}><option value="">選擇帳戶</option>{D.accounts.filter(a => a.id !== from).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+          <label>金額<input type="number" inputMode="numeric" value={amt} onChange={e => setAmt(e.target.value)} /></label>
+          <label>日期<input type="date" value={xd} onChange={e => setXd(e.target.value)} /></label>
+          <button className="pri full">記錄</button>
+        </form></>}
       </section>
 
       <Modal title={'對帳：' + (rec?.name || '')} open={!!rec} onClose={() => setRec(null)}>

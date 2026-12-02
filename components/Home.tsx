@@ -24,6 +24,9 @@ export default function Home() {
   const [showBar, setShowBar] = useState(false); const [scan, setScan] = useState(false);
   const [edit, setEdit] = useState<Tx | null>(null);
   const amtRef = useRef<HTMLInputElement>(null);
+  const isNew = !D.txs.length && !Object.keys(D.monthBudgets).length && D.profile?.monthly_budget === 20000;
+  const [setupDone, setSetupDone] = useState(false);
+  const [mbIn, setMbIn] = useState('');
   useEffect(() => { if (!acct && D.accounts[0]) setAcct(D.accounts.find(a => a.type === 'cash')?.id || D.accounts[0].id); }, [D.accounts, acct]);
   useEffect(() => { setDate(D.today); }, [D.today]);
 
@@ -47,6 +50,15 @@ export default function Home() {
           <span>本月剩<b>{num(mb - fx - mSpent)}</b></span><span>剩餘天數<b>{plan.length - td.day + 1} 天</b></span>
         </div>
       </section>
+
+      {isNew && !setupDone && (
+        <form className="card setup" onSubmit={async e => { e.preventDefault(); const v = Number(mbIn); if (!(v > 0)) return; if (await run(() => D.saveProfile({ monthly_budget: Math.round(v) }), '預算已設定，每日額度已重新計算')) setSetupDone(true); }}>
+          <h2>先設定你的每月預算</h2>
+          <p className="note" style={{ marginTop: 0 }}>目前用預設的 {num(mb)} 元計算，所以今天是 {num(td.budget)}。輸入你每個月想花的生活費（不含房租等固定支出），每天的額度會自動算好。</p>
+          <div className="row" style={{ marginTop: 10 }}><input className="grow" type="number" inputMode="numeric" min="1" placeholder="例如 15000" value={mbIn} onChange={e => setMbIn(e.target.value)} /><button className="pri">設定</button></div>
+          <button type="button" className="link" onClick={() => setSetupDone(true)}>先不用</button>
+        </form>
+      )}
 
       {warns.length > 0 && <div className="warns">{warns.map(w => <div key={w.c} className={'warnrow' + (w.s > w.b ? ' over' : '')}><span className="dot" style={{ background: CAT_COLOR[w.c] }} />{w.c}已用 {Math.round(w.s / w.b * 100)}%<span className="muted">{num(w.s)} / {num(w.b)}</span></div>)}</div>}
 
