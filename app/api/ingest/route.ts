@@ -3,6 +3,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { guessCat, parseAmount } from '@/lib/logic';
+import { cleanUrl } from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' };
@@ -17,7 +18,7 @@ export async function POST(req: NextRequest) {
   const token = String(body.token || req.headers.get('x-token') || '');
   if (!/^[0-9a-f]{20,}$/.test(token)) return NextResponse.json({ ok: false, error: 'token 無效' }, { status: 401, headers: cors });
 
-  const db = createClient(url, key, { db: { schema: 'budget' }, auth: { persistSession: false } });
+  const db = createClient(cleanUrl(url), key.trim(), { db: { schema: 'budget' }, auth: { persistSession: false } });
   const { data: prof } = await db.from('profiles').select('id').eq('ingest_token', token).maybeSingle();
   if (!prof) return NextResponse.json({ ok: false, error: 'token 無效' }, { status: 401, headers: cors });
 
