@@ -1,7 +1,7 @@
 'use client';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, ReactNode } from 'react';
 import { sb } from './supabase';
-import { Account, Recurring, Rule, Tx, dueRecurring, ymd } from './logic';
+import { Account, CATS, Recurring, Rule, Tx, dueRecurring, ymd } from './logic';
 
 export type Profile = { id: string; monthly_budget: number; carrier_code: string | null; ingest_token: string };
 type Data = {
@@ -24,7 +24,10 @@ type Ctx = Data & {
   setOverride: (date: string, v: number | null) => Promise<void>;
   clearOverrides: (ym: string) => Promise<void>;
   setCatBudget: (cat: string, v: number | null) => Promise<void>;
-  addAccount: (a: Partial<Account>) => Promise<void>;
+  addAccount: (a: Partial<Account>) => Promise<Account>;
+  cats: string[];
+  addCategory: (name: string) => Promise<void>;
+  removeCategory: (name: string) => Promise<void>;
   updateAccount: (id: string, p: Partial<Account>) => Promise<void>;
   deleteAccount: (id: string) => Promise<void>;
   addRule: (r: Omit<Rule, 'id'>) => Promise<void>;
@@ -47,7 +50,7 @@ function firstSetup() {
     fail(error);
     if (data && data.length) {
       const { data: acc } = await s.from('accounts').select('id').limit(1);
-      if (!acc?.length) fail((await s.from('accounts').insert({ name: '錢包現金', type: 'cash', base: 0 })).error);
+      if (!acc?.length) fail((await s.from('accounts').insert([{ name: '現金', type: 'cash', base: 0 }, { name: '信用卡', type: 'card', base: 0 }, { name: '銀行帳戶', type: 'bank', base: 0 }])).error);
     }
   })().finally(() => { setupOnce = null; });
   return setupOnce;
@@ -81,8 +84,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
         p = await s.from('profiles').select('*').maybeSingle(); fail(p.error);
         a = await s.from('accounts').select('*').order('created_at'); fail(a.error);
       }
+      // 舊名稱「錢包現金」改成「現金」
+      const old = (a.data || []).filter((x: any) => x.name === '錢包現金' && x.type === 'cash');
+      if (old.length) { await s.from('accounts').update({ name: '現金' }).in('id', old.map((x: any) => x.id)); a = await s.from('accounts').select('*').order('created_at'); fail(a.error); }
       // 清掉之前同時建立造成的重複「錢包現金」（只刪沒有任何紀錄、餘額 0 的多餘那幾個）
-      const cash = (a.data || []).filter((x: any) => x.name === '錢包現金' && x.type === 'cash' && Number(x.base) === 0);
+      const cash = (a.data || []).filter((x: any) => x.name === '現金' && x.type === 'cash' && Number(x.base) === 0);
       const extra = cash.slice(1).filter((x: any) => !txs.some(t => t.account_id === x.id || t.to_account_id === x.id));
       if (extra.length) {
         await s.from('accounts').delete().in('id', extra.map((x: any) => x.id));
@@ -146,11 +152,15 @@ export function DataProvider({ children }: { children: ReactNode }) {
         setD(x => ({ ...x, overrides: Object.fromEntries(Object.entries(x.overrides).filter(([k]) => !k.startsWith(ym))) }));
       },
       async setCatBudget(cat, v) {
+        if (v == null && !(CATS as readonly string[]).includes(cat)) v = 0;
         if (v == null) fail((await s().from('category_budgets').delete().eq('category', cat)).error);
         else fail((await s().from('category_budgets').upsert({ category: cat, amount: v, user_id: d.profile!.id })).error);
         setD(x => { const m = { ...x.catBudgets }; if (v == null) delete m[cat]; else m[cat] = v; return { ...x, catBudgets: m }; });
       },
-      async addAccount(a) { const { data, error } = await s().from('accounts').insert(a).select().single(); fail(error); setD(x => ({ ...x, accounts: [...x.accounts, { ...data, base: Number(data.base) }] })); },
+      async addAccount(a) { const { data, error } = await s().from('accounts').insert(a).select().single(); fail(error); const n = { ...data, base: Number(data.base) } as Account; setD(x => ({ ...x, accounts: [...x.accounts, n] })); return n; },
+      cats: [...CATS.filter(c => c !== '其他'), ...Object.keys(d.catBudgets).filter(c => !(CATS as readonly string[]).includes(c)), '其他'],
+      async addCategory(name) { if ((CATS as readonly string[]).includes(name) || d.catBudgets[name] != null) return; fail((await s().from('category_budgets').upsert({ category: name, amount: 0, user_id: d.profile!.id })).error); setD(x => ({ ...x, catBudgets: { ...x.catBudgets, [name]: 0 } })); },
+      async removeCategory(name) { fail((await s().from('category_budgets').delete().eq('category', name)).error); setD(x => { const m = { ...x.catBudgets }; delete m[name]; return { ...x, catBudgets: m }; }); },
       async updateAccount(id, p) { fail((await s().from('accounts').update(p).eq('id', id)).error); setD(x => ({ ...x, accounts: x.accounts.map(a => a.id === id ? { ...a, ...p } : a) })); },
       async deleteAccount(id) { fail((await s().from('accounts').delete().eq('id', id)).error); await reload(); },
       async addRule(r) { const { data, error } = await s().from('rules').insert(r).select().single(); fail(error); setD(x => ({ ...x, rules: [...x.rules, data] })); },

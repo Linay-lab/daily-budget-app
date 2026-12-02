@@ -40,7 +40,7 @@ export default function Accounts() {
       <section className="card">
         <h2>新增帳戶</h2>
         <p className="note" style={{ marginTop: 0 }}>把你的銀行帳戶、信用卡、悠遊卡／電子支付都加進來。記帳時選「付款方式」，各帳戶的餘額就會自動扣。</p>
-        <form className="grid2" onSubmit={async e => { e.preventDefault(); const v = Number(bal) || 0; if (!name.trim()) return; if (await run(() => D.addAccount({ name: name.trim(), type, base: type === 'card' ? -v : v, base_date: D.today, base_ts: new Date().toISOString() }), '已新增帳戶')) { setName(''); setBal('0'); } }}>
+        <form className="grid2" onSubmit={async e => { e.preventDefault(); e.stopPropagation(); const v = Number(bal) || 0; if (!name.trim()) return; if (await run(() => D.addAccount({ name: name.trim(), type, base: type === 'card' ? -v : v, base_date: D.today, base_ts: new Date().toISOString() }), '已新增帳戶')) { setName(''); setBal('0'); } }}>
           <label className="full">名稱<input value={name} onChange={e => setName(e.target.value)} placeholder="國泰世華 薪轉戶" /></label>
           <label>類型<select value={type} onChange={e => setType(e.target.value as any)}><option value="bank">銀行帳戶</option><option value="card">信用卡</option><option value="cash">現金／電子支付</option></select></label>
           <label>{type === 'card' ? '目前應繳' : '目前餘額'}<input type="number" value={bal} onChange={e => setBal(e.target.value)} /></label>

@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
-import { CATS, CAT_COLOR, Tx, num } from '@/lib/logic';
+import { Tx, colorFor, num } from '@/lib/logic';
+import { AccountSelect } from './Pickers';
 import { useData } from '@/lib/store';
 import { Modal, useAsync, useToast } from './ui';
 
@@ -13,7 +14,7 @@ export function TxRow({ t, onEdit }: { t: Tx; onEdit: (t: Tx) => void }) {
   const sub = t.kind === 'xfer' ? `${acc(t.account_id)} → ${acc(t.to_account_id)}` : `${t.category || '其他'} · ${acc(t.account_id)}`;
   return (
     <li className={'tx' + (t.excluded ? ' x' : '')}>
-      <span className="dot" style={{ background: t.kind === 'exp' ? CAT_COLOR[t.category || '其他'] || '#c3bbb1' : t.kind === 'inc' ? '#8fa392' : '#8e8e93' }} />
+      <span className="dot" style={{ background: t.kind === 'exp' ? colorFor(t.category) : t.kind === 'inc' ? '#8fa392' : '#8e8e93' }} />
       <button className="tx-main" onClick={() => onEdit(t)}>
         <span className="tx-name">{t.name || '(未命名)'}{SRC[t.source] && <em className="tag">{SRC[t.source]}</em>}{t.excluded && <em className="tag warn">已排除</em>}</span>
         <span className="tx-sub">{sub}{t.items ? ' · ' + t.items.slice(0, 30) : ''}</span>
@@ -28,19 +29,21 @@ export function TxRow({ t, onEdit }: { t: Tx; onEdit: (t: Tx) => void }) {
 }
 
 export function EditTx({ t, onClose }: { t: Tx | null; onClose: () => void }) {
-  const { accounts, updateTx } = useData(); const run = useAsync();
+  const { accounts, updateTx, cats } = useData(); const run = useAsync();
   const [f, setF] = useState<Tx | null>(t);
   if (t && f?.id !== t.id) setF(t);
   if (!t || !f) return null;
   const set = (p: Partial<Tx>) => setF({ ...f, ...p });
   return (
     <Modal title="編輯紀錄" open onClose={onClose}>
-      <form className="grid2" onSubmit={async e => { e.preventDefault(); if (!(f.amount > 0)) return; if (await run(() => updateTx(t.id, { amount: f.amount, name: f.name, date: f.date, category: f.category, account_id: f.account_id || null, to_account_id: f.to_account_id || null }), '已更新')) onClose(); }}>
+      <form className="grid2" onSubmit={async e => { e.preventDefault(); e.stopPropagation(); if (!(f.amount > 0)) return; if (await run(() => updateTx(t.id, { amount: f.amount, name: f.name, date: f.date, category: f.category, account_id: f.account_id || null, to_account_id: f.to_account_id || null }), '已更新')) onClose(); }}>
         <label>金額<input type="number" inputMode="numeric" value={f.amount} onChange={e => set({ amount: Number(e.target.value) })} /></label>
         <label>日期<input type="date" value={f.date} onChange={e => set({ date: e.target.value })} /></label>
         <label className="full">項目<input value={f.name} onChange={e => set({ name: e.target.value })} /></label>
-        {t.kind !== 'xfer' && <label>分類<select value={f.category || '其他'} onChange={e => set({ category: e.target.value })}>{CATS.map(c => <option key={c}>{c}</option>)}</select></label>}
-        <label>{t.kind === 'xfer' ? '從' : '付款方式'}<select value={f.account_id || ''} onChange={e => set({ account_id: e.target.value })}><option value="">未指定</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+        {t.kind !== 'xfer' && <label>分類<select value={f.category || '其他'} onChange={e => set({ category: e.target.value })}>{[...new Set([...cats, f.category || '其他'])].map(c => <option key={c}>{c}</option>)}</select></label>}
+        {t.kind === 'xfer'
+          ? <label>從<select value={f.account_id || ''} onChange={e => set({ account_id: e.target.value })}><option value="">未指定</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+          : <AccountSelect value={f.account_id || ''} onChange={v => set({ account_id: v })} kind={t.kind === 'inc' ? 'inc' : 'exp'} />}
         {t.kind === 'xfer' && <label>到<select value={f.to_account_id || ''} onChange={e => set({ to_account_id: e.target.value })}><option value="">未指定</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
         {t.items && <p className="note full">品項：{t.items}</p>}
         <div className="full row end"><button type="button" onClick={onClose}>取消</button><button className="pri">儲存</button></div>

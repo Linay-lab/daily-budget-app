@@ -2,10 +2,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import JsBarcode from 'jsbarcode';
 import jsQR from 'jsqr';
-import { CATS, CAT_COLOR, Kind, Tx, categoryTotals, guessCat, nt, num, parseInvoiceQr, planMonth, fixedTotal, QrInvoice } from '@/lib/logic';
+import { colorFor, Kind, Tx, categoryTotals, guessCat, nt, num, parseInvoiceQr, planMonth, fixedTotal, QrInvoice } from '@/lib/logic';
 import { useData } from '@/lib/store';
 import { Modal, Seg, useAsync } from './ui';
 import { EditTx, TxRow } from './TxList';
+import { AccountSelect, DayBudgetModal } from './Pickers';
 
 export default function Home() {
   const D = useData(); const run = useAsync();
@@ -22,7 +23,7 @@ export default function Home() {
   const [amt, setAmt] = useState(''); const [name, setName] = useState(''); const [cat, setCat] = useState('餐飲');
   const [acct, setAcct] = useState(''); const [date, setDate] = useState(D.today); const [moreDate, setMoreDate] = useState(false);
   const [showBar, setShowBar] = useState(false); const [scan, setScan] = useState(false);
-  const [edit, setEdit] = useState<Tx | null>(null);
+  const [edit, setEdit] = useState<Tx | null>(null); const [editDay, setEditDay] = useState<string | null>(null);
   const amtRef = useRef<HTMLInputElement>(null);
   const isNew = !D.txs.length && !Object.keys(D.monthBudgets).length && D.profile?.monthly_budget === 20000;
   const [setupDone, setSetupDone] = useState(false);
@@ -46,13 +47,13 @@ export default function Home() {
         <div className="hero-v">{nt(left)}</div>
         <div className="meter"><i style={{ width: pct + '%' }} /></div>
         <div className="hero-trio">
-          <span>今日預算<b>{num(td.budget)}</b></span><span>今日已花<b>{num(td.spent)}</b></span>
+          <button type="button" className="hero-edit" onClick={() => setEditDay(D.today)}>今日預算 ✎<b>{num(td.budget)}</b></button><span>今日已花<b>{num(td.spent)}</b></span>
           <span>本月剩<b>{num(mb - fx - mSpent)}</b></span><span>剩餘天數<b>{plan.length - td.day + 1} 天</b></span>
         </div>
       </section>
 
       {isNew && !setupDone && (
-        <form className="card setup" onSubmit={async e => { e.preventDefault(); const v = Number(mbIn); if (!(v > 0)) return; if (await run(() => D.saveProfile({ monthly_budget: Math.round(v) }), '預算已設定，每日額度已重新計算')) setSetupDone(true); }}>
+        <form className="card setup" onSubmit={async e => { e.preventDefault(); e.stopPropagation(); const v = Number(mbIn); if (!(v > 0)) return; if (await run(() => D.saveProfile({ monthly_budget: Math.round(v) }), '預算已設定，每日額度已重新計算')) setSetupDone(true); }}>
           <h2>先設定你的每月預算</h2>
           <p className="note" style={{ marginTop: 0 }}>目前用預設的 {num(mb)} 元計算，所以今天是 {num(td.budget)}。輸入你每個月想花的生活費（不含房租等固定支出），每天的額度會自動算好。</p>
           <div className="row" style={{ marginTop: 10 }}><input className="grow" type="number" inputMode="numeric" min="1" placeholder="例如 15000" value={mbIn} onChange={e => setMbIn(e.target.value)} /><button className="pri">設定</button></div>
@@ -60,7 +61,7 @@ export default function Home() {
         </form>
       )}
 
-      {warns.length > 0 && <div className="warns">{warns.map(w => <div key={w.c} className={'warnrow' + (w.s > w.b ? ' over' : '')}><span className="dot" style={{ background: CAT_COLOR[w.c] }} />{w.c}已用 {Math.round(w.s / w.b * 100)}%<span className="muted">{num(w.s)} / {num(w.b)}</span></div>)}</div>}
+      {warns.length > 0 && <div className="warns">{warns.map(w => <div key={w.c} className={'warnrow' + (w.s > w.b ? ' over' : '')}><span className="dot" style={{ background: colorFor(w.c) }} />{w.c}已用 {Math.round(w.s / w.b * 100)}%<span className="muted">{num(w.s)} / {num(w.b)}</span></div>)}</div>}
 
       <div className="row two">
         <button className="big-btn" onClick={() => setShowBar(true)}><span className="ic">▥</span>出示載具條碼</button>
@@ -68,12 +69,12 @@ export default function Home() {
       </div>
 
       <form className="card" onSubmit={add}>
-        <div className="row between"><h2>記一筆</h2><Seg value={kind} onChange={setKind} options={[['exp', '支出'], ['inc', '收入']]} /></div>
+        <div className="row between"><h2>記一筆</h2><Seg value={kind} onChange={k => { setKind(k); const want = k === 'inc' ? 'bank' : 'cash'; const a = D.accounts.find(x => x.type === want); if (a) setAcct(a.id); }} options={[['exp', '支出'], ['inc', '收入']]} /></div>
         <div className="amt-in"><span>$</span><input ref={amtRef} type="number" inputMode="numeric" min="1" placeholder="0" value={amt} onChange={e => setAmt(e.target.value)} aria-label="金額" /></div>
-        {kind === 'exp' && <div className="chips">{CATS.map(c => <button type="button" key={c} className="chip" aria-pressed={cat === c} onClick={() => setCat(c)}><span className="dot" style={{ background: CAT_COLOR[c] }} />{c}</button>)}</div>}
+        {kind === 'exp' && <div className="chips">{D.cats.map(c => <button type="button" key={c} className="chip" aria-pressed={cat === c} onClick={() => setCat(c)}><span className="dot" style={{ background: colorFor(c) }} />{c}</button>)}</div>}
         <div className="grid2">
           <label>項目（可省略）<input value={name} placeholder={kind === 'inc' ? '薪水' : '午餐'} onChange={e => { setName(e.target.value); if (kind === 'exp' && e.target.value.length > 1) { const g = guessCat(e.target.value); if (g !== '其他') setCat(g); } }} /></label>
-          <label>付款方式<select value={acct} onChange={e => setAcct(e.target.value)}><option value="">未指定</option>{D.accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+          <AccountSelect value={acct} onChange={setAcct} kind={kind === 'inc' ? 'inc' : 'exp'} />
           {moreDate ? <label>日期<input type="date" value={date} onChange={e => setDate(e.target.value)} /></label> : <button type="button" className="link" onClick={() => setMoreDate(true)}>改日期</button>}
         </div>
         <button className="pri block">加入</button>
@@ -87,6 +88,7 @@ export default function Home() {
       <BarcodeModal open={showBar} onClose={() => setShowBar(false)} />
       <ScanModal open={scan} onClose={() => setScan(false)} acct={acct} />
       <EditTx t={edit} onClose={() => setEdit(null)} />
+      <DayBudgetModal date={editDay} onClose={() => setEditDay(null)} />
     </div>
   );
 }
@@ -142,10 +144,10 @@ function ScanModal({ open, onClose, acct }: { open: boolean; onClose: () => void
           {msg && <p className="note warn-t">{msg}</p>}
         </>
       ) : (
-        <form className="grid2" onSubmit={async e => { e.preventDefault(); if (await run(() => D.addTx({ date: inv.date, amount: inv.amount, name, items: inv.items || null, category: cat, account_id: acct || null, kind: 'exp', source: 'scan', invoice_no: inv.invoice_no }), '已從發票入帳')) onClose(); }}>
+        <form className="grid2" onSubmit={async e => { e.preventDefault(); e.stopPropagation(); if (await run(() => D.addTx({ date: inv.date, amount: inv.amount, name, items: inv.items || null, category: cat, account_id: acct || null, kind: 'exp', source: 'scan', invoice_no: inv.invoice_no }), '已從發票入帳')) onClose(); }}>
           <div className="full scan-res"><b>{nt(inv.amount)}</b><span>{inv.date} · {inv.invoice_no}</span></div>
           <label className="full">項目<input value={name} onChange={e => setName(e.target.value)} /></label>
-          <label>分類<select value={cat} onChange={e => setCat(e.target.value)}>{CATS.map(c => <option key={c}>{c}</option>)}</select></label>
+          <label>分類<select value={cat} onChange={e => setCat(e.target.value)}>{D.cats.map(c => <option key={c}>{c}</option>)}</select></label>
           {inv.items && <p className="note full">品項：{inv.items}</p>}
           <div className="full row end"><button type="button" onClick={() => setInv(null)}>重掃</button><button className="pri">入帳</button></div>
         </form>

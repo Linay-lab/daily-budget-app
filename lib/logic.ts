@@ -17,6 +17,10 @@ export const CAT_COLOR: Record<string, string> = {
   餐飲: '#b8a48c', 超商: '#8a9bab', 日用品: '#a397ad', 交通: '#7f9e9f', 娛樂: '#d1b27e',
   購物: '#c4a29a', 醫療: '#8fa392', 居家: '#9c8f84', 其他: '#c3bbb1',
 };
+const EXTRA_COLORS = ['#b9a1c9', '#9fb8a0', '#d4a373', '#8fa8c4', '#c99ab0', '#a3b18a', '#c4b59a', '#94a7a8'];
+/** 分類顏色：內建分類用固定色，自訂分類依名稱給一個柔和色 */
+export const colorFor = (c?: string | null) => { const k = c || '其他'; if (CAT_COLOR[k]) return CAT_COLOR[k]; let h = 0; for (const ch of k) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return EXTRA_COLORS[h % EXTRA_COLORS.length]; };
+export const ACC_TYPE: Record<string, string> = { cash: '現金／電子支付', card: '信用卡', bank: '銀行帳戶（轉帳／金融卡）' };
 const CATKW: [string, RegExp][] = [
   ['超商', /統一超商|7-?ELEVEN|全家|萊爾富|OK超商|來來超商/i],
   ['餐飲', /餐|食|麥當勞|肯德基|摩斯|咖啡|星巴克|路易莎|飲|茶|早餐|便當|麵|飯|鍋|壽司|漢堡|烘焙|麵包|Uber ?Eats|foodpanda/i],

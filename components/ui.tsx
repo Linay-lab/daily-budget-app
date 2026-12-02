@@ -1,5 +1,6 @@
 'use client';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { shiftMonth } from '@/lib/logic';
 
 export function Modal({ title, open, onClose, children, wide }: { title: string; open: boolean; onClose: () => void; children: ReactNode; wide?: boolean }) {
@@ -8,14 +9,16 @@ export function Modal({ title, open, onClose, children, wide }: { title: string;
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
   }, [open, onClose]);
-  if (!open) return null;
-  return (
+  if (!open || typeof document === 'undefined') return null;
+  // 用 portal 掛到 body，避免對話框裡的表單變成巢狀表單
+  return createPortal(
     <div className="modal" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div className={'sheet' + (wide ? ' wide' : '')} role="dialog" aria-modal="true" aria-label={title}>
         <div className="sheet-hd"><h2>{title}</h2><button className="icon" onClick={onClose} aria-label="關閉">✕</button></div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

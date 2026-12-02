@@ -220,3 +220,9 @@ summary{cursor:pointer;font-weight:600;min-height:36px;display:flex;align-items:
 
 .otp{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
 .setup{border:2px solid var(--acc)}
+.hero-edit{background:rgba(255,255,255,.16);border:0;border-radius:10px;color:#fff;text-align:left;padding:4px 8px;min-height:0;font-size:12px;font-weight:400;display:flex;flex-direction:column;margin:-4px 0 0 -8px}
+.hero-edit b{font-size:17px;font-weight:700}
+.days-list li{grid-template-columns:minmax(0,1fr) auto auto}
+.day-btn{min-width:6.5em;justify-content:flex-end;font-variant-numeric:tabular-nums}
+.catset li .cn{flex-wrap:wrap}
+.col{cursor:pointer}

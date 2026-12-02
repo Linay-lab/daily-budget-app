@@ -1,18 +1,19 @@
 'use client';
 import { useMemo, useState } from 'react';
-import { CATS, CAT_COLOR, categoryTotals, nt, num, planMonth, fixedTotal, shiftMonth } from '@/lib/logic';
+import { colorFor, categoryTotals, nt, num, planMonth, fixedTotal, shiftMonth } from '@/lib/logic';
 import { useData } from '@/lib/store';
 import { MonthNav } from './ui';
+import { DayBudgetModal } from './Pickers';
 
 export default function Stats() {
   const D = useData();
-  const [ym, setYm] = useState(D.today.slice(0, 7));
+  const [ym, setYm] = useState(D.today.slice(0, 7)); const [editDay, setEditDay] = useState<string | null>(null);
   const plan = useMemo(() => planMonth(ym, D.monthBudget(ym), D.txs, D.overrides, { today: D.today, fixed: fixedTotal(ym, D.txs, D.recurring, D.today) }), [ym, D]);
   const mb = D.monthBudget(ym);
   const prevYm = shiftMonth(ym, -1);
   const cur = categoryTotals(ym, D.txs); const prev = categoryTotals(prevYm, D.txs);
   const prevSpent = Object.values(prev).reduce((a, b) => a + b, 0); const spent = Object.values(cur).reduce((a, b) => a + b, 0); const fx = fixedTotal(ym, D.txs, D.recurring, D.today);
-  const cats = [...new Set([...CATS, ...Object.keys(cur), ...Object.keys(D.catBudgets)])].filter(c => cur[c] || prev[c] || D.catBudgets[c]).sort((a, b) => (cur[b] || 0) - (cur[a] || 0));
+  const cats = [...new Set([...D.cats, ...Object.keys(cur), ...Object.keys(D.catBudgets)])].filter(c => cur[c] || prev[c] || D.catBudgets[c]).sort((a, b) => (cur[b] || 0) - (cur[a] || 0));
   const cmax = Math.max(1, ...cats.map(c => Math.max(cur[c] || 0, prev[c] || 0, D.catBudgets[c] || 0)));
   const dmax = Math.max(1, ...plan.map(p => p.budget * 2.2), ...plan.map(p => Math.min(p.spent, Math.max(...plan.map(q => q.budget)) * 3)));
   const months = Array.from({ length: 6 }, (_, i) => shiftMonth(ym, i - 5)).map(m => ({ m, s: Object.values(categoryTotals(m, D.txs)).reduce((a, b) => a + b, 0), b: D.monthBudget(m) }));
@@ -34,10 +35,10 @@ export default function Stats() {
       </section>
 
       <section className="card">
-        <h2>每日花費與自動預算</h2>{fx > 0 && <p className="muted small">固定支出 {nt(fx)} 已先從月預算扣除，不算在某一天。</p>}
+        <h2>每日花費與自動預算</h2><p className="muted small">點任一天可以修改那天的預算。</p>{fx > 0 && <p className="muted small">固定支出 {nt(fx)} 已先從月預算扣除，不算在某一天。</p>}
         <div className="cols" aria-label="每日花費長條圖">
           {plan.map(p => (
-            <div key={p.date} className={'col' + (p.date > D.today ? ' fut' : '') + (p.date === D.today ? ' now' : '')} title={`${p.day} 日：花 ${num(p.spent)}／預算 ${num(p.budget)}`}>
+            <div key={p.date} role="button" tabIndex={0} onClick={() => setEditDay(p.date)} className={'col' + (p.date > D.today ? ' fut' : '') + (p.date === D.today ? ' now' : '')} title={`${p.day} 日：花 ${num(p.spent)}／預算 ${num(p.budget)}`}>
               <div className={'b' + (p.spent > p.budget ? ' over' : '')} style={{ height: Math.min(100, (p.spent / dmax) * 100) + '%' }} />
               <div className="bl" style={{ bottom: (p.budget / dmax) * 100 + '%' }} />
             </div>
@@ -55,9 +56,9 @@ export default function Stats() {
             const v = cur[c] || 0, p = prev[c] || 0, b = D.catBudgets[c];
             return (
               <li key={c}>
-                <span className="cn"><span className="dot" style={{ background: CAT_COLOR[c] || '#c3bbb1' }} />{c}</span>
+                <span className="cn"><span className="dot" style={{ background: colorFor(c) }} />{c}</span>
                 <span className="track">
-                  <i className="bar" style={{ width: (v / cmax) * 100 + '%', background: CAT_COLOR[c] || '#c3bbb1' }} />
+                  <i className="bar" style={{ width: (v / cmax) * 100 + '%', background: colorFor(c) }} />
                   <i className="prev" style={{ width: (p / cmax) * 100 + '%' }} />
                   {b ? <i className="cap" style={{ left: (b / cmax) * 100 + '%' }} /> : null}
                 </span>
@@ -81,6 +82,7 @@ export default function Stats() {
           ))}
         </div>
       </section>
+      <DayBudgetModal date={editDay} onClose={() => setEditDay(null)} />
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { InvoiceRow, Tx, counted, findMatch, guessCat, nt, num, parseCarrierCsv,
 import { useData } from '@/lib/store';
 import { Modal, MonthNav, useAsync } from './ui';
 import { EditTx, TxRow } from './TxList';
+import { AccountSelect } from './Pickers';
 
 const WD = '日一二三四五六';
 
@@ -92,7 +93,7 @@ function ImportCarrier({ open, onClose }: { open: boolean; onClose: () => void }
           </ol>
           <label className="file-btn">選擇 CSV 檔案<input type="file" accept=".csv,.txt,text/csv" onChange={e => onFile(e.target.files?.[0])} /></label>
           <textarea value={text} onChange={e => setText(e.target.value)} placeholder="或貼上 CSV 內容，例如：M|手機條碼|/ABC1234|20261201|12345678|統一超商|AB12345678|65|開立|" />
-          <label>新發票的付款方式<select value={acct} onChange={e => setAcct(e.target.value)}><option value="">未指定</option>{D.accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+          <AccountSelect value={acct} onChange={setAcct} label="這些發票的付款方式" />
           <div className="row"><button className="pri" onClick={() => parse()}>讀取發票</button><span className="muted">{msg}</span></div>
           <p className="note">已手動記過、或由 Apple Pay／推播自動記過的同一筆（同金額、日期差 1 天內）會自動配對，補上店名與品項，不會重複計算。</p>
         </div>
