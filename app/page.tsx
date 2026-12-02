@@ -9,6 +9,7 @@ import Records from '@/components/Records';
 import Stats from '@/components/Stats';
 import Accounts from '@/components/Accounts';
 import Settings from '@/components/Settings';
+import { LoginV2 as Login } from '@/components/Login';
 
 const TABS = [['home', '首頁', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'], ['records', '明細', 'M4 6h16M4 12h16M4 18h10'], ['stats', '統計', 'M5 20V10M12 20V4M19 20v-7'], ['accounts', '帳戶', 'M3 7h18v12H3zM3 11h18M7 15h3'], ['settings', '設定', 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 12h2M18 12h2M12 4v2M12 18v2']] as const;
 type Tab = typeof TABS[number][0];
@@ -61,39 +62,5 @@ function Shell({ email }: { email: string }) {
         ))}
       </nav>
     </div>
-  );
-}
-
-function Login() {
-  const [mode, setMode] = useState<'in' | 'up'>('in');
-  const [email, setEmail] = useState(''); const [pw, setPw] = useState('');
-  const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
-  async function submit(e: React.FormEvent) {
-    e.preventDefault(); setBusy(true); setMsg('');
-    const s = sb();
-    const r = mode === 'in' ? await s.auth.signInWithPassword({ email, password: pw }) : await s.auth.signUp({ email, password: pw, options: { emailRedirectTo: location.origin + '/' } });
-    if (r.error) setMsg(r.error.message === 'Invalid login credentials' ? 'Email 或密碼錯誤' : r.error.message);
-    else if (mode === 'up' && r.data.user && (r.data.user.identities?.length ?? 1) === 0) setMsg('這個 Email 已經註冊過了（可能是在同一個登入系統的其他 App），請直接登入，或按「忘記密碼」重設。');
-    else if (mode === 'up' && !r.data.session) setMsg('已寄出確認信，請到信箱點連結後再登入。若幾分鐘內沒收到，請查看垃圾郵件匣。');
-    setBusy(false);
-  }
-  async function reset() {
-    if (!email) { setMsg('請先輸入 Email'); return; }
-    const { error } = await sb().auth.resetPasswordForEmail(email, { redirectTo: location.origin + '/' });
-    setMsg(error ? error.message : '已寄出重設密碼信。');
-  }
-  return (
-    <main className="login">
-      <div className="login-hero"><div className="login-num">$1,240</div><p>今天還可以花多少，一眼就知道。</p></div>
-      <form className="card login-card" onSubmit={submit}>
-        <h1>每日預算</h1>
-        <div className="seg"><button type="button" aria-pressed={mode === 'in'} onClick={() => setMode('in')}>登入</button><button type="button" aria-pressed={mode === 'up'} onClick={() => setMode('up')}>註冊</button></div>
-        <label>Email<input type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} /></label>
-        <label>密碼<input type="password" autoComplete={mode === 'in' ? 'current-password' : 'new-password'} minLength={6} required value={pw} onChange={e => setPw(e.target.value)} /></label>
-        <button className="pri block" disabled={busy}>{busy ? '處理中…' : mode === 'in' ? '登入' : '建立帳號'}</button>
-        {mode === 'in' && <button type="button" className="link" onClick={reset}>忘記密碼</button>}
-        {msg && <p className="note">{msg}</p>}
-      </form>
-    </main>
   );
 }

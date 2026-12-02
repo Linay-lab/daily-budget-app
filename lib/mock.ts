@@ -70,6 +70,8 @@ export function mockClient(): any {
       getUser: async () => ({ data: { user: USER } }),
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
       signInWithPassword: async () => ({ data: { session }, error: null }),
+      signInWithOtp: async () => ({ data: {}, error: null }),
+      signInWithOAuth: async () => ({ data: {}, error: null }),
       signUp: async () => ({ data: { session }, error: null }),
       resetPasswordForEmail: async () => ({ error: null }),
       signOut: async () => { try { localStorage.removeItem(KEY); } catch { /* */ } location.reload(); return { error: null }; },
