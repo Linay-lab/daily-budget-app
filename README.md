@@ -21,15 +21,22 @@ npm run dev
 打開 http://localhost:3000 。沒設定 Supabase 時會自動進入「試玩模式」，資料存在瀏覽器裡。
 
 ## 正式上線（約 15 分鐘）
-1. **Supabase**：到 https://supabase.com 建立專案 → SQL Editor 貼上 `supabase/schema.sql` 執行。
-   - Authentication → URL Configuration：Site URL 填你之後的網址（例如 `https://your-app.vercel.app`）。
-2. **GitHub**：把這個資料夾推到新的 repo。
+所有資料表都放在獨立的 `budget` schema，可以和其他 App 共用同一個 Supabase 專案，不會動到 `public` 的資料表，也不會在 `auth.users` 加觸發器。
+
+1. **Supabase**（新專案或既有專案都可以）
+   - SQL Editor → 貼上 `supabase/schema.sql` 執行。
+   - Project Settings → Data API（或 API）→ **Exposed schemas** 加入 `budget`，儲存。原本的 `public` 等項目保留不要刪。
+   - Authentication → URL Configuration → **Redirect URLs** 加入記帳 App 的網址（例如 `https://your-app.vercel.app/**`）。
+     與其他 App 共用專案時**不要改 Site URL**，那是另一個 App 在用的。
+2. **GitHub**：程式在 `Linay-lab/daily-budget-app`。
 3. **Vercel**：Import 該 repo，Environment Variables 填入：
    - `NEXT_PUBLIC_SUPABASE_URL`、`NEXT_PUBLIC_SUPABASE_ANON_KEY`（Supabase → Project Settings → API）
    - `SUPABASE_SERVICE_ROLE_KEY`（同一頁的 service_role，只給伺服器用，不要外流）
 4. 部署完成後用手機打開網址：
    - iPhone：Safari → 分享 → 加入主畫面
    - Android：Chrome → ⋮ → 安裝應用程式／加到主畫面
+
+共用專案時要知道：登入帳號是同一套，另一個 App 的使用者可以用同一組 Email 登入記帳 App，但兩邊的資料彼此看不到；註冊確認信也會用該專案的信件範本。
 
 ## 自動入帳 API
 `POST /api/ingest`，JSON：

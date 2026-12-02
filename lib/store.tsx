@@ -54,12 +54,22 @@ export function DataProvider({ children }: { children: ReactNode }) {
         fail(error); txs.push(...(data as Tx[]).map(t => ({ ...t, amount: Number(t.amount) })));
         if (!data || data.length < 1000) break;
       }
-      const [p, a, r, rc, mb, ov, cb] = await Promise.all([
+      let [p, a, r, rc, mb, ov, cb] = await Promise.all([
         s.from('profiles').select('*').maybeSingle(), s.from('accounts').select('*').order('created_at'),
         s.from('rules').select('*'), s.from('recurring').select('*'), s.from('month_budgets').select('*'),
         s.from('day_overrides').select('*'), s.from('category_budgets').select('*'),
       ]);
       for (const x of [p, a, r, rc, mb, ov, cb]) fail(x.error);
+      // 第一次登入：建立設定與一個現金帳戶（不在 auth.users 加觸發器，避免影響同專案的其他 App）
+      if (!p.data) {
+        const { data: u } = await s.auth.getUser();
+        if (u?.user) {
+          fail((await s.from('profiles').insert({ id: u.user.id })).error);
+          if (!a.data?.length) fail((await s.from('accounts').insert({ name: '錢包現金', type: 'cash', base: 0 })).error);
+          p = await s.from('profiles').select('*').maybeSingle(); fail(p.error);
+          a = await s.from('accounts').select('*').order('created_at'); fail(a.error);
+        }
+      }
       const map = (rows: any[], k: string) => Object.fromEntries((rows || []).map(x => [x[k], Number(x.amount)]));
       setD({
         profile: p.data as Profile, accounts: (a.data as Account[]).map(x => ({ ...x, base: Number(x.base) })), txs,

@@ -8,7 +8,7 @@ export function sb(): SupabaseClient {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     if (process.env.NEXT_PUBLIC_DEMO === '1' || !url || !key) { client = mockClient(); return client!; }
-    client = createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true } });
+    client = createClient(url, key, { db: { schema: 'budget' }, auth: { persistSession: true, autoRefreshToken: true } }) as unknown as SupabaseClient;
   }
   return client;
 }

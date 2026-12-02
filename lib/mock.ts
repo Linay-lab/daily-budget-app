@@ -67,6 +67,7 @@ export function mockClient(): any {
     from: (t: string) => new Q(t),
     auth: {
       getSession: async () => ({ data: { session } }),
+      getUser: async () => ({ data: { user: USER } }),
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
       signInWithPassword: async () => ({ data: { session }, error: null }),
       signUp: async () => ({ data: { session }, error: null }),

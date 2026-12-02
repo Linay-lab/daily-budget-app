@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
   const token = String(body.token || req.headers.get('x-token') || '');
   if (!/^[0-9a-f]{20,}$/.test(token)) return NextResponse.json({ ok: false, error: 'token 無效' }, { status: 401, headers: cors });
 
-  const db = createClient(url, key, { auth: { persistSession: false } });
+  const db = createClient(url, key, { db: { schema: 'budget' }, auth: { persistSession: false } });
   const { data: prof } = await db.from('profiles').select('id').eq('ingest_token', token).maybeSingle();
   if (!prof) return NextResponse.json({ ok: false, error: 'token 無效' }, { status: 401, headers: cors });
 
