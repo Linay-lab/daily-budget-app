@@ -73,7 +73,8 @@ function Login() {
     const s = sb();
     const r = mode === 'in' ? await s.auth.signInWithPassword({ email, password: pw }) : await s.auth.signUp({ email, password: pw, options: { emailRedirectTo: location.origin + '/' } });
     if (r.error) setMsg(r.error.message === 'Invalid login credentials' ? 'Email 或密碼錯誤' : r.error.message);
-    else if (mode === 'up' && !r.data.session) setMsg('已寄出確認信，請到信箱點連結後再登入。');
+    else if (mode === 'up' && r.data.user && (r.data.user.identities?.length ?? 1) === 0) setMsg('這個 Email 已經註冊過了（可能是在同一個登入系統的其他 App），請直接登入，或按「忘記密碼」重設。');
+    else if (mode === 'up' && !r.data.session) setMsg('已寄出確認信，請到信箱點連結後再登入。若幾分鐘內沒收到，請查看垃圾郵件匣。');
     setBusy(false);
   }
   async function reset() {
