@@ -1,0 +1,137 @@
+'use client';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, ReactNode } from 'react';
+import { sb } from './supabase';
+import { Account, Recurring, Rule, Tx, dueRecurring, ymd } from './logic';
+
+export type Profile = { id: string; monthly_budget: number; carrier_code: string | null; ingest_token: string };
+type Data = {
+  profile: Profile | null; accounts: Account[]; txs: Tx[]; rules: Rule[]; recurring: Recurring[];
+  monthBudgets: Record<string, number>; overrides: Record<string, number>; catBudgets: Record<string, number>;
+};
+const empty: Data = { profile: null, accounts: [], txs: [], rules: [], recurring: [], monthBudgets: {}, overrides: {}, catBudgets: {} };
+
+type Ctx = Data & {
+  loading: boolean; error: string | null; today: string;
+  reload: () => Promise<void>;
+  monthBudget: (ym: string) => number;
+  addTx: (t: Partial<Tx>) => Promise<Tx | null>;
+  addTxs: (t: Partial<Tx>[]) => Promise<number>;
+  updateTx: (id: string, p: Partial<Tx>) => Promise<void>;
+  deleteTxs: (ids: string[]) => Promise<Tx[]>;
+  restoreTxs: (t: Tx[]) => Promise<void>;
+  saveProfile: (p: Partial<Profile>) => Promise<void>;
+  setMonthBudget: (ym: string, v: number | null) => Promise<void>;
+  setOverride: (date: string, v: number | null) => Promise<void>;
+  clearOverrides: (ym: string) => Promise<void>;
+  setCatBudget: (cat: string, v: number | null) => Promise<void>;
+  addAccount: (a: Partial<Account>) => Promise<void>;
+  updateAccount: (id: string, p: Partial<Account>) => Promise<void>;
+  deleteAccount: (id: string) => Promise<void>;
+  addRule: (r: Omit<Rule, 'id'>) => Promise<void>;
+  deleteRule: (id: string) => Promise<void>;
+  addRecurring: (r: Omit<Recurring, 'id'>) => Promise<void>;
+  updateRecurring: (id: string, p: Partial<Recurring>) => Promise<void>;
+  deleteRecurring: (id: string) => Promise<void>;
+};
+const C = createContext<Ctx | null>(null);
+export const useData = () => { const c = useContext(C); if (!c) throw new Error('no store'); return c; };
+
+function fail(e: { message: string } | null) { if (e) throw new Error(e.message); }
+
+export function DataProvider({ children }: { children: ReactNode }) {
+  const [d, setD] = useState<Data>(empty);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [today, setToday] = useState(ymd(new Date()));
+  const posting = useRef(false);
+
+  const reload = useCallback(async () => {
+    try {
+      const s = sb();
+      const txs: Tx[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await s.from('transactions').select('*').order('date').order('created_at').range(from, from + 999);
+        fail(error); txs.push(...(data as Tx[]).map(t => ({ ...t, amount: Number(t.amount) })));
+        if (!data || data.length < 1000) break;
+      }
+      const [p, a, r, rc, mb, ov, cb] = await Promise.all([
+        s.from('profiles').select('*').maybeSingle(), s.from('accounts').select('*').order('created_at'),
+        s.from('rules').select('*'), s.from('recurring').select('*'), s.from('month_budgets').select('*'),
+        s.from('day_overrides').select('*'), s.from('category_budgets').select('*'),
+      ]);
+      for (const x of [p, a, r, rc, mb, ov, cb]) fail(x.error);
+      const map = (rows: any[], k: string) => Object.fromEntries((rows || []).map(x => [x[k], Number(x.amount)]));
+      setD({
+        profile: p.data as Profile, accounts: (a.data as Account[]).map(x => ({ ...x, base: Number(x.base) })), txs,
+        rules: r.data as Rule[], recurring: (rc.data as Recurring[]).map(x => ({ ...x, amount: Number(x.amount) })),
+        monthBudgets: map(mb.data!, 'month'), overrides: map(ov.data!, 'date'), catBudgets: map(cb.data!, 'category'),
+      });
+      setError(null);
+    } catch (e: any) { setError(e.message || '讀取失敗'); }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => { reload(); }, [reload]);
+  // 回到 App 時重新整理（抓自動入帳的新紀錄、跨日）
+  useEffect(() => {
+    const on = () => { if (document.visibilityState === 'visible') { setToday(ymd(new Date())); reload(); } };
+    document.addEventListener('visibilitychange', on); return () => document.removeEventListener('visibilitychange', on);
+  }, [reload]);
+  // 固定支出自動入帳
+  useEffect(() => {
+    if (loading || posting.current || !d.recurring.length) return;
+    const due = dueRecurring(d.recurring, d.txs, today); if (!due.length) return;
+    posting.current = true;
+    (async () => {
+      for (const { r, date } of due) {
+        await sb().from('transactions').insert({ date, amount: r.amount, name: r.name, category: r.category, account_id: r.account_id, kind: 'exp', source: 'recurring', recurring_id: r.id });
+      }
+      await reload(); posting.current = false;
+    })();
+  }, [loading, d.recurring, d.txs, today, reload]);
+
+  const api = useMemo<Ctx>(() => {
+    const s = () => sb();
+    const setTxs = (f: (t: Tx[]) => Tx[]) => setD(x => ({ ...x, txs: f(x.txs) }));
+    const norm = (t: any): Tx => ({ ...t, amount: Number(t.amount) });
+    return {
+      ...d, loading, error, today, reload,
+      monthBudget: ym => d.monthBudgets[ym] ?? d.profile?.monthly_budget ?? 20000,
+      async addTx(t) { const { data, error } = await s().from('transactions').insert(t).select().single(); fail(error); const n = norm(data); setTxs(x => [...x, n]); return n; },
+      async addTxs(list) { if (!list.length) return 0; const { data, error } = await s().from('transactions').insert(list).select(); fail(error); setTxs(x => [...x, ...(data || []).map(norm)]); return data?.length || 0; },
+      async updateTx(id, p) { const { error } = await s().from('transactions').update(p).eq('id', id); fail(error); setTxs(x => x.map(t => t.id === id ? { ...t, ...p } : t)); },
+      async deleteTxs(ids) { const gone = d.txs.filter(t => ids.includes(t.id)); const { error } = await s().from('transactions').delete().in('id', ids); fail(error); setTxs(x => x.filter(t => !ids.includes(t.id))); return gone; },
+      async restoreTxs(list) { const { data, error } = await s().from('transactions').insert(list.map(({ ...t }) => t)).select(); fail(error); setTxs(x => [...x, ...(data || []).map(norm)]); },
+      async saveProfile(p) { const { error } = await s().from('profiles').update(p).eq('id', d.profile!.id); fail(error); setD(x => ({ ...x, profile: { ...x.profile!, ...p } })); },
+      async setMonthBudget(ym, v) {
+        if (v == null) fail((await s().from('month_budgets').delete().eq('month', ym)).error);
+        else fail((await s().from('month_budgets').upsert({ month: ym, amount: v, user_id: d.profile!.id })).error);
+        setD(x => { const m = { ...x.monthBudgets }; if (v == null) delete m[ym]; else m[ym] = v; return { ...x, monthBudgets: m }; });
+      },
+      async setOverride(date, v) {
+        if (v == null) fail((await s().from('day_overrides').delete().eq('date', date)).error);
+        else fail((await s().from('day_overrides').upsert({ date, amount: v, user_id: d.profile!.id })).error);
+        setD(x => { const m = { ...x.overrides }; if (v == null) delete m[date]; else m[date] = v; return { ...x, overrides: m }; });
+      },
+      async clearOverrides(ym) {
+        fail((await s().from('day_overrides').delete().gte('date', ym + '-01').lte('date', ym + '-31')).error);
+        setD(x => ({ ...x, overrides: Object.fromEntries(Object.entries(x.overrides).filter(([k]) => !k.startsWith(ym))) }));
+      },
+      async setCatBudget(cat, v) {
+        if (v == null) fail((await s().from('category_budgets').delete().eq('category', cat)).error);
+        else fail((await s().from('category_budgets').upsert({ category: cat, amount: v, user_id: d.profile!.id })).error);
+        setD(x => { const m = { ...x.catBudgets }; if (v == null) delete m[cat]; else m[cat] = v; return { ...x, catBudgets: m }; });
+      },
+      async addAccount(a) { const { data, error } = await s().from('accounts').insert(a).select().single(); fail(error); setD(x => ({ ...x, accounts: [...x.accounts, { ...data, base: Number(data.base) }] })); },
+      async updateAccount(id, p) { fail((await s().from('accounts').update(p).eq('id', id)).error); setD(x => ({ ...x, accounts: x.accounts.map(a => a.id === id ? { ...a, ...p } : a) })); },
+      async deleteAccount(id) { fail((await s().from('accounts').delete().eq('id', id)).error); await reload(); },
+      async addRule(r) { const { data, error } = await s().from('rules').insert(r).select().single(); fail(error); setD(x => ({ ...x, rules: [...x.rules, data] })); },
+      async deleteRule(id) { fail((await s().from('rules').delete().eq('id', id)).error); setD(x => ({ ...x, rules: x.rules.filter(r => r.id !== id) })); },
+      async addRecurring(r) { const { data, error } = await s().from('recurring').insert(r).select().single(); fail(error); setD(x => ({ ...x, recurring: [...x.recurring, { ...data, amount: Number(data.amount) }] })); },
+      async updateRecurring(id, p) { fail((await s().from('recurring').update(p).eq('id', id)).error); setD(x => ({ ...x, recurring: x.recurring.map(r => r.id === id ? { ...r, ...p } : r) })); },
+      async deleteRecurring(id) { fail((await s().from('recurring').delete().eq('id', id)).error); setD(x => ({ ...x, recurring: x.recurring.filter(r => r.id !== id) })); },
+    };
+  }, [d, loading, error, today, reload]);
+
+  return <C.Provider value={api}>{children}</C.Provider>;
+}

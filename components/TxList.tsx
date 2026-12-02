@@ -1,0 +1,50 @@
+'use client';
+import { useState } from 'react';
+import { CATS, CAT_COLOR, Tx, num } from '@/lib/logic';
+import { useData } from '@/lib/store';
+import { Modal, useAsync, useToast } from './ui';
+
+const SRC: Record<string, string> = { carrier: '載具', scan: '掃描', auto: '自動', recurring: '固定' };
+
+export function TxRow({ t, onEdit }: { t: Tx; onEdit: (t: Tx) => void }) {
+  const { accounts, updateTx, deleteTxs, restoreTxs } = useData();
+  const run = useAsync(); const toast = useToast();
+  const acc = (id?: string | null) => accounts.find(a => a.id === id)?.name || '未指定';
+  const sub = t.kind === 'xfer' ? `${acc(t.account_id)} → ${acc(t.to_account_id)}` : `${t.category || '其他'} · ${acc(t.account_id)}`;
+  return (
+    <li className={'tx' + (t.excluded ? ' x' : '')}>
+      <span className="dot" style={{ background: t.kind === 'exp' ? CAT_COLOR[t.category || '其他'] || '#c3bbb1' : t.kind === 'inc' ? '#8fa392' : '#8e8e93' }} />
+      <button className="tx-main" onClick={() => onEdit(t)}>
+        <span className="tx-name">{t.name || '(未命名)'}{SRC[t.source] && <em className="tag">{SRC[t.source]}</em>}{t.excluded && <em className="tag warn">已排除</em>}</span>
+        <span className="tx-sub">{sub}{t.items ? ' · ' + t.items.slice(0, 30) : ''}</span>
+      </button>
+      <span className={'amt' + (t.kind === 'inc' ? ' inc' : '')}>{t.kind === 'inc' ? '+' : t.kind === 'xfer' ? '⇄' : ''}{num(t.amount)}</span>
+      <span className="tx-act">
+        {t.kind === 'exp' && <button className="mini" onClick={() => run(() => updateTx(t.id, { excluded: !t.excluded }), t.excluded ? '已恢復計入預算' : '已排除，不算入預算')}>{t.excluded ? '恢復' : '排除'}</button>}
+        <button className="mini warn" aria-label="刪除" onClick={() => run(async () => { const g = await deleteTxs([t.id]); toast(`已刪除「${t.name}」`, () => run(() => restoreTxs(g))); })}>刪</button>
+      </span>
+    </li>
+  );
+}
+
+export function EditTx({ t, onClose }: { t: Tx | null; onClose: () => void }) {
+  const { accounts, updateTx } = useData(); const run = useAsync();
+  const [f, setF] = useState<Tx | null>(t);
+  if (t && f?.id !== t.id) setF(t);
+  if (!t || !f) return null;
+  const set = (p: Partial<Tx>) => setF({ ...f, ...p });
+  return (
+    <Modal title="編輯紀錄" open onClose={onClose}>
+      <form className="grid2" onSubmit={async e => { e.preventDefault(); if (!(f.amount > 0)) return; if (await run(() => updateTx(t.id, { amount: f.amount, name: f.name, date: f.date, category: f.category, account_id: f.account_id || null, to_account_id: f.to_account_id || null }), '已更新')) onClose(); }}>
+        <label>金額<input type="number" inputMode="numeric" value={f.amount} onChange={e => set({ amount: Number(e.target.value) })} /></label>
+        <label>日期<input type="date" value={f.date} onChange={e => set({ date: e.target.value })} /></label>
+        <label className="full">項目<input value={f.name} onChange={e => set({ name: e.target.value })} /></label>
+        {t.kind !== 'xfer' && <label>分類<select value={f.category || '其他'} onChange={e => set({ category: e.target.value })}>{CATS.map(c => <option key={c}>{c}</option>)}</select></label>}
+        <label>{t.kind === 'xfer' ? '從' : '付款方式'}<select value={f.account_id || ''} onChange={e => set({ account_id: e.target.value })}><option value="">未指定</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+        {t.kind === 'xfer' && <label>到<select value={f.to_account_id || ''} onChange={e => set({ to_account_id: e.target.value })}><option value="">未指定</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
+        {t.items && <p className="note full">品項：{t.items}</p>}
+        <div className="full row end"><button type="button" onClick={onClose}>取消</button><button className="pri">儲存</button></div>
+      </form>
+    </Modal>
+  );
+}

@@ -1,0 +1,145 @@
+'use client';
+import { useEffect, useMemo, useState } from 'react';
+import { CATS, CAT_COLOR, num, planMonth, fixedTotal } from '@/lib/logic';
+import { useData } from '@/lib/store';
+import { sb } from '@/lib/supabase';
+import { MonthNav, useAsync, useToast } from './ui';
+
+const WD = '日一二三四五六';
+
+export default function Settings({ email }: { email: string }) {
+  const D = useData(); const run = useAsync(); const toast = useToast();
+  const [ym, setYm] = useState(D.today.slice(0, 7));
+  const [def, setDef] = useState(String(D.profile?.monthly_budget ?? 20000));
+  const [mon, setMon] = useState('');
+  useEffect(() => { setMon(D.monthBudgets[ym] != null ? String(D.monthBudgets[ym]) : ''); }, [ym, D.monthBudgets]);
+  const plan = useMemo(() => planMonth(ym, D.monthBudget(ym), D.txs, D.overrides, { today: D.today, fixed: fixedTotal(ym, D.txs, D.recurring, D.today) }), [ym, D]);
+
+  const [rk, setRk] = useState(''); const [ra, setRa] = useState<'exclude' | 'delete'>('exclude');
+  const [fn, setFn] = useState(''); const [fa, setFa] = useState(''); const [fd, setFd] = useState('5'); const [fc, setFc] = useState('居家'); const [facc, setFacc] = useState('');
+  const [code, setCode] = useState(D.profile?.carrier_code || '');
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const endpoint = origin + '/api/ingest';
+  const token = D.profile?.ingest_token || '';
+  const copy = (s: string) => navigator.clipboard?.writeText(s).then(() => toast('已複製'), () => toast('請手動複製'));
+
+  return (
+    <div className="stack-l">
+      <section className="card">
+        <h2>每月預算</h2>
+        <div className="grid2">
+          <label>預設每月預算<input type="number" inputMode="numeric" value={def} onChange={e => setDef(e.target.value)} onBlur={() => { const v = Math.max(0, Number(def) || 0); if (v !== D.profile?.monthly_budget) run(() => D.saveProfile({ monthly_budget: v }), '已更新預設預算'); }} /></label>
+          <label>{Number(ym.slice(5))} 月預算（空白＝用預設）<input type="number" inputMode="numeric" value={mon} onChange={e => setMon(e.target.value)} onBlur={() => { const v = mon === '' ? null : Math.max(0, Number(mon)); if (v !== (D.monthBudgets[ym] ?? null)) run(() => D.setMonthBudget(ym, v), '已更新本月預算'); }} /></label>
+        </div>
+        <p className="note">每日預算自動生成：（本月預算 − 之前已花 − 手動指定日）÷ 剩下的天數。今天多花，之後每天自動少一點。</p>
+        <details>
+          <summary>手動修改某一天的預算</summary>
+          <div className="row between" style={{ marginTop: 10 }}><MonthNav ym={ym} setYm={setYm} /><button className="mini warn" onClick={() => run(() => D.clearOverrides(ym), '本月已全部恢復自動')}>全部恢復自動</button></div>
+          <ul className="days-list">
+            {plan.map(p => (
+              <li key={p.date} className={p.date === D.today ? 'now' : ''}>
+                <span>{p.day} 日（{WD[new Date(p.date + 'T00:00').getDay()]}）</span>
+                <span className="muted">{p.auto ? '自動 ' + num(p.budget) : '手動'}</span>
+                <input type="number" inputMode="numeric" placeholder="自動" defaultValue={D.overrides[p.date] ?? ''} key={p.date + (D.overrides[p.date] ?? '')}
+                  onBlur={e => { const v = e.target.value === '' ? null : Math.max(0, Number(e.target.value)); if (v !== (D.overrides[p.date] ?? null)) run(() => D.setOverride(p.date, v)); }} />
+              </li>
+            ))}
+          </ul>
+        </details>
+      </section>
+
+      <section className="card">
+        <h2>分類預算</h2>
+        <p className="note">每月上限，用到 80% 首頁會提醒。空白＝不限制。</p>
+        <ul className="catset">
+          {CATS.map(c => (
+            <li key={c}><span className="cn"><span className="dot" style={{ background: CAT_COLOR[c] }} />{c}</span>
+              <input type="number" inputMode="numeric" placeholder="不限" defaultValue={D.catBudgets[c] ?? ''} key={c + (D.catBudgets[c] ?? '')}
+                onBlur={e => { const v = e.target.value === '' ? null : Math.max(0, Number(e.target.value)); if (v !== (D.catBudgets[c] ?? null)) run(() => D.setCatBudget(c, v), `已更新${c}預算`); }} /></li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="card">
+        <h2>固定支出</h2>
+        <p className="note">房租、訂閱、保險等，每月到了那天會自動入帳。</p>
+        <ul className="plain">
+          {D.recurring.map(r => (
+            <li key={r.id} className="row between">
+              <span><b>{r.name}</b> <span className="muted">每月 {r.day_of_month} 日 · {r.category}</span></span>
+              <span className="row"><b>{num(r.amount)}</b>
+                <button className="mini" onClick={() => run(() => D.updateRecurring(r.id, { active: !r.active }))}>{r.active ? '暫停' : '啟用'}</button>
+                <button className="mini warn" onClick={() => run(() => D.deleteRecurring(r.id), '已移除')}>移除</button></span>
+            </li>
+          ))}
+          {!D.recurring.length && <li className="empty">還沒有固定支出。</li>}
+        </ul>
+        <form className="grid2" onSubmit={async e => { e.preventDefault(); const a = Number(fa); if (!fn.trim() || !(a > 0)) return; if (await run(() => D.addRecurring({ name: fn.trim(), amount: a, day_of_month: Math.min(31, Math.max(1, Number(fd) || 1)), category: fc, account_id: facc || null, active: true }), '已新增固定支出')) { setFn(''); setFa(''); } }}>
+          <label>名稱<input value={fn} onChange={e => setFn(e.target.value)} placeholder="房租" /></label>
+          <label>金額<input type="number" inputMode="numeric" value={fa} onChange={e => setFa(e.target.value)} /></label>
+          <label>每月幾號<input type="number" min="1" max="31" value={fd} onChange={e => setFd(e.target.value)} /></label>
+          <label>分類<select value={fc} onChange={e => setFc(e.target.value)}>{CATS.map(c => <option key={c}>{c}</option>)}</select></label>
+          <label className="full">付款方式<select value={facc} onChange={e => setFacc(e.target.value)}><option value="">未指定</option>{D.accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+          <button className="pri full">新增固定支出</button>
+        </form>
+      </section>
+
+      <section className="card">
+        <h2>自動排除／刪除規則</h2>
+        <p className="note">店名或品項含關鍵字就自動處理，例如幫家人代買、公司報帳的店。</p>
+        <ul className="plain">
+          {D.rules.map(r => <li key={r.id} className="row between"><span><b>{r.keyword}</b> <span className="muted">{r.action === 'delete' ? '自動刪除（不匯入）' : '排除預算（保留紀錄）'}</span></span><button className="mini warn" onClick={() => run(() => D.deleteRule(r.id))}>移除</button></li>)}
+          {!D.rules.length && <li className="empty">還沒有規則。</li>}
+        </ul>
+        <form className="grid2" onSubmit={async e => { e.preventDefault(); if (!rk.trim()) return; if (await run(() => D.addRule({ keyword: rk.trim(), action: ra }), '已新增規則')) setRk(''); }}>
+          <label>關鍵字<input value={rk} onChange={e => setRk(e.target.value)} placeholder="好市多" /></label>
+          <label>動作<select value={ra} onChange={e => setRa(e.target.value as any)}><option value="exclude">排除預算</option><option value="delete">自動刪除</option></select></label>
+          <button className="full">新增規則</button>
+        </form>
+        <button className="link" onClick={() => run(async () => {
+          let ex = 0; const del: string[] = [];
+          for (const t of D.txs) { if (t.kind !== 'exp') continue; const r = D.rules.find(r => (t.name + ' ' + (t.items || '')).includes(r.keyword)); if (!r) continue; if (r.action === 'delete' && t.source === 'carrier') del.push(t.id); else if (!t.excluded) { await D.updateTx(t.id, { excluded: true }); ex++; } }
+          if (del.length) await D.deleteTxs(del); toast(`排除 ${ex} 筆、刪除 ${del.length} 筆`);
+        })}>套用規則到現有紀錄</button>
+      </section>
+
+      <section className="card">
+        <h2>手機條碼載具</h2>
+        <form className="row" onSubmit={e => { e.preventDefault(); if (/^\/[0-9A-Z.+\-]{7}$/.test(code)) run(() => D.saveProfile({ carrier_code: code }), '已儲存'); else toast('格式應為 / 加 7 碼'); }}>
+          <input className="grow" value={code} onChange={e => setCode(e.target.value.toUpperCase())} placeholder="/ABC+123" /><button>儲存</button>
+        </form>
+      </section>
+
+      <section className="card">
+        <h2>付款後自動入帳</h2>
+        <p className="note">讓手機在付款後自動把金額送進來，不用自己輸入。這組金鑰等於你的帳本鑰匙，不要給別人。</p>
+        <div className="kv"><span>網址</span><code>{endpoint}</code><button className="mini" onClick={() => copy(endpoint)}>複製</button></div>
+        <div className="kv"><span>金鑰</span><code>{token}</code><button className="mini" onClick={() => copy(token)}>複製</button></div>
+        <button className="link" onClick={() => { const a = new Uint8Array(18); crypto.getRandomValues(a); run(() => D.saveProfile({ ingest_token: [...a].map(b => b.toString(16).padStart(2, '0')).join('') }), '已更換金鑰，記得更新捷徑設定'); }}>更換金鑰</button>
+        <details>
+          <summary>iPhone：Apple Pay 付款後自動記帳</summary>
+          <ol className="steps">
+            <li>打開「捷徑」→「自動化」→ 新增 →「交易」。選你在 Apple Pay 用的卡片，觸發時機選「當我點一下」，設定為「立即執行」。</li>
+            <li>新增動作「取得 URL 內容」：網址貼上上方網址，方法選 POST，要求本文選 JSON。</li>
+            <li>加入欄位：<code>token</code> = 上方金鑰；<code>amount</code> = 捷徑輸入的「金額」；<code>merchant</code> = 「商家」；<code>card</code> = 「卡片」或「名稱」。</li>
+            <li>完成。之後每次 Apple Pay 付款，金額和商家會自動進到帳本，分類依店名自動判斷。</li>
+          </ol>
+        </details>
+        <details>
+          <summary>Android：讀取銀行／支付通知自動記帳</summary>
+          <ol className="steps">
+            <li>安裝 MacroDroid（免費）。新增巨集，觸發器選「通知 → 收到通知」，選你的銀行或支付 App，內容包含「消費」或「元」。</li>
+            <li>動作選「HTTP 請求」：方法 POST、網址貼上上方網址、內容類型 application/json。</li>
+            <li>本文填：<code>{'{"token":"你的金鑰","text":"[notification]","merchant":"[app_name]"}'}</code>（[notification] 從 MacroDroid 的變數選單插入通知內容）。</li>
+            <li>帳本會從通知文字自動找出金額。同一筆之後匯入載具時會自動配對，不會重複。</li>
+          </ol>
+        </details>
+      </section>
+
+      <section className="card">
+        <h2>帳號</h2>
+        <div className="row between"><span className="muted">{email}</span><button onClick={() => sb().auth.signOut()}>登出</button></div>
+      </section>
+    </div>
+  );
+}

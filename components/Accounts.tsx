@@ -1,0 +1,84 @@
+'use client';
+import { useState } from 'react';
+import { Account, balance, nt } from '@/lib/logic';
+import { useData } from '@/lib/store';
+import { Modal, useAsync } from './ui';
+
+const TYPE: Record<string, string> = { bank: '銀行', card: '信用卡', cash: '現金／電子支付' };
+
+export default function Accounts() {
+  const D = useData(); const run = useAsync();
+  const [rec, setRec] = useState<Account | null>(null); const [recV, setRecV] = useState(''); const [recD, setRecD] = useState(D.today);
+  const [del, setDel] = useState<Account | null>(null);
+  const [name, setName] = useState(''); const [type, setType] = useState<'bank' | 'card' | 'cash'>('bank'); const [bal, setBal] = useState('0');
+  const [from, setFrom] = useState(''); const [to, setTo] = useState(''); const [amt, setAmt] = useState(''); const [xd, setXd] = useState(D.today);
+  const pick = (t: string) => D.accounts.find(a => a.type === t)?.id || '';
+  const bank = D.accounts.filter(a => a.type !== 'card').reduce((s, a) => s + balance(a, D.txs), 0);
+  const owed = D.accounts.filter(a => a.type === 'card').reduce((s, a) => s - balance(a, D.txs), 0);
+
+  return (
+    <div className="stack-l">
+      <section className="card">
+        <h2 className="finding">手上可用 {nt(bank)}{owed > 0 && <>，信用卡待繳 {nt(owed)}</>}</h2>
+        <div className="accs">
+          {D.accounts.map(a => {
+            const b = balance(a, D.txs); const card = a.type === 'card'; const v = card ? -b : b;
+            return (
+              <div key={a.id} className="acc">
+                <div className="row between"><b>{a.name}</b><em className="tag">{TYPE[a.type]}</em></div>
+                <span className="muted small">{card ? '目前應繳' : '目前餘額'}</span>
+                <span className={'acc-v' + ((card && v > 0) || (!card && b < 0) ? ' neg' : '')}>{nt(v)}</span>
+                <span className="muted small">最後對帳 {a.base_date}</span>
+                <div className="row"><button className="mini" onClick={() => { setRec(a); setRecV(String(Math.round(v))); setRecD(D.today); }}>對帳</button><button className="mini warn" onClick={() => setDel(a)}>刪除</button></div>
+              </div>
+            );
+          })}
+        </div>
+        <p className="note">餘額 = 最後一次對帳的實際金額，加減之後的收入、支出與轉帳。和網銀對不上時按「對帳」輸入網銀顯示的金額就好。</p>
+      </section>
+
+      <section className="card">
+        <h2>提款／轉帳／繳卡費</h2>
+        <div className="row"><button className="mini" onClick={() => { setFrom(pick('bank')); setTo(pick('cash')); }}>ATM 提款</button><button className="mini" onClick={() => { setFrom(pick('bank')); setTo(pick('card')); }}>繳信用卡費</button></div>
+        <form className="grid2" onSubmit={async e => {
+          e.preventDefault(); const a = Number(amt); if (!(a > 0) || !from || !to || from === to) return;
+          const ta = D.accounts.find(x => x.id === to), fa = D.accounts.find(x => x.id === from);
+          const nm = ta?.type === 'card' ? '繳信用卡費' : ta?.type === 'cash' && fa?.type === 'bank' ? 'ATM 提款' : '轉帳';
+          if (await run(() => D.addTx({ date: xd, amount: a, name: nm, kind: 'xfer', source: 'manual', account_id: from, to_account_id: to }), '已記錄' + nm)) setAmt('');
+        }}>
+          <label>從<select value={from} onChange={e => setFrom(e.target.value)}><option value="">選擇</option>{D.accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+          <label>到<select value={to} onChange={e => setTo(e.target.value)}><option value="">選擇</option>{D.accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+          <label>金額<input type="number" inputMode="numeric" value={amt} onChange={e => setAmt(e.target.value)} /></label>
+          <label>日期<input type="date" value={xd} onChange={e => setXd(e.target.value)} /></label>
+          <button className="pri full">記錄</button>
+        </form>
+      </section>
+
+      <section className="card">
+        <h2>新增帳戶</h2>
+        <form className="grid2" onSubmit={async e => { e.preventDefault(); const v = Number(bal) || 0; if (!name.trim()) return; if (await run(() => D.addAccount({ name: name.trim(), type, base: type === 'card' ? -v : v, base_date: D.today, base_ts: new Date().toISOString() }), '已新增帳戶')) { setName(''); setBal('0'); } }}>
+          <label className="full">名稱<input value={name} onChange={e => setName(e.target.value)} placeholder="國泰世華 薪轉戶" /></label>
+          <label>類型<select value={type} onChange={e => setType(e.target.value as any)}><option value="bank">銀行帳戶</option><option value="card">信用卡</option><option value="cash">現金／電子支付</option></select></label>
+          <label>{type === 'card' ? '目前應繳' : '目前餘額'}<input type="number" value={bal} onChange={e => setBal(e.target.value)} /></label>
+          <button className="pri full">新增</button>
+        </form>
+      </section>
+
+      <Modal title={'對帳：' + (rec?.name || '')} open={!!rec} onClose={() => setRec(null)}>
+        <form className="grid2" onSubmit={async e => {
+          e.preventDefault(); const v = Number(recV); const a = rec!;
+          if (await run(() => D.updateAccount(a.id, { base: a.type === 'card' ? -v : v, base_date: recD, base_ts: recD === D.today ? new Date().toISOString() : recD + 'T23:59:59+08:00' }), '已更新餘額')) setRec(null);
+        }}>
+          <label>{rec?.type === 'card' ? '網銀顯示的應繳金額' : '網銀顯示的實際餘額'}<input type="number" value={recV} onChange={e => setRecV(e.target.value)} /></label>
+          <label>餘額日期<input type="date" value={recD} onChange={e => setRecD(e.target.value)} /></label>
+          <p className="note full">這個日期之後的紀錄會再從這個數字加減。</p>
+          <button className="pri full">儲存</button>
+        </form>
+      </Modal>
+      <Modal title="刪除帳戶" open={!!del} onClose={() => setDel(null)}>
+        <p>確定刪除「{del?.name}」？相關紀錄會保留，但付款方式改為「未指定」。</p>
+        <div className="row end"><button onClick={() => setDel(null)}>取消</button><button className="pri danger" onClick={async () => { if (await run(() => D.deleteAccount(del!.id), '已刪除帳戶')) setDel(null); }}>刪除</button></div>
+      </Modal>
+    </div>
+  );
+}
