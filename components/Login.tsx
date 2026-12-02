@@ -53,7 +53,7 @@ function useAuth() {
   const reset = async () => {
     if (!email) { setMsg('請先輸入 Email'); return; }
     const { error } = await sb().auth.resetPasswordForEmail(email, { redirectTo: back() });
-    setMsg(error ? error.message : '已寄出重設密碼信。');
+    setMsg(error ? (/rate|limit/i.test(error.message) ? '寄信次數暫時達到上限（每小時只能寄幾封），請一小時後再試。' : error.message) : '已寄出重設密碼信，點信中連結後到「設定 → 登入密碼」設定新密碼。');
   };
   return { email, setEmail, pw, setPw, mode, setMode, pwMode, setPwMode, msg, ok, busy, providers, social, submit, reset, sent, setSent, code, setCode, verify, show, setShow };
 }
