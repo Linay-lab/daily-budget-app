@@ -79,6 +79,15 @@ export default function Home() {
         </section>
       )}
 
+      {!isNew && !setupDone && D.monthBudgets['cfg:salary'] != null && D.monthBudgets[`cfg:salary:${ym}`] == null && (
+        <section className="card setup">
+          <h2>{Number(ym.slice(5))} 月的薪水入帳了嗎？</h2>
+          <p className="note" style={{ marginTop: 0 }}>新的月份到了，輸入這個月實拿的薪水，每日和分類預算會依你設定的比例重新分配。</p>
+          <SalaryPlan compact onDone={() => setSetupDone(true)} />
+          <button type="button" className="link" onClick={() => setSetupDone(true)}>先沿用上個月</button>
+        </section>
+      )}
+
       {mb === 0 && <button type="button" className="warnrow over" style={{ border: 0, textAlign: 'left' }} onClick={() => { location.hash = 'settings'; }}>本月預算目前是 0，所以今天的額度也是 0。點這裡去設定。</button>}
 
       {warns.length > 0 && <div className="warns">{warns.map(w => <div key={w.c} className={'warnrow' + (w.s > w.b ? ' over' : '')}><span className="dot" style={{ background: colorFor(w.c) }} />{w.c}已用 {Math.round(w.s / w.b * 100)}%<span className="muted">{num(w.s)} / {num(w.b)}</span></div>)}</div>}

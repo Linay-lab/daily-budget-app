@@ -246,3 +246,9 @@ input[type=date]::-webkit-calendar-picker-indicator{margin-left:auto}
 .sal-flow b{font-size:17px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .sal-flow .res{background:var(--acc-t)}.sal-flow .res b{color:var(--acc-d)}
 .sal-flow .big b{font-size:22px}
+.pctset{list-style:none;margin:8px 0 0;padding:0}
+.pctset li{display:grid;grid-template-columns:minmax(0,1fr) 6.5em 5.5em;gap:8px;align-items:center;padding:4px 0;font-size:14px}
+.pct-in{position:relative;display:block}
+.pct-in input{min-height:38px;padding:6px 26px 6px 10px;text-align:right}
+.pct-in em{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-style:normal;color:var(--soft);font-size:13px}
+.pct-amt{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}

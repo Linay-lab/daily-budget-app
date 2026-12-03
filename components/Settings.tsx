@@ -60,7 +60,7 @@ export default function Settings({ email }: { email: string }) {
 
       <section className="card">
         <h2>分類預算</h2>
-        <p className="note">每月上限，用到 80% 首頁會提醒。空白＝不限制。</p>
+        <p className="note">每月上限，用到 80% 首頁會提醒。空白＝不限制。套用上方薪水分配時會依比例自動帶入，也可以在這裡直接改金額。</p>
         <ul className="catset">
           {D.cats.map(c => {
             const custom = !(CATS as readonly string[]).includes(c); const b = D.catBudgets[c];
