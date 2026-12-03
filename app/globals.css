@@ -44,7 +44,8 @@ label>input,label>select{color:var(--ink)}
 
 /* 外框 */
 .app{max-width:720px;margin:0 auto;min-height:100%;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
-.top{display:flex;align-items:baseline;justify-content:space-between;padding:calc(14px + env(safe-area-inset-top)) 18px 6px}
+.top{display:flex;align-items:baseline;justify-content:space-between;padding:calc(30px + env(safe-area-inset-top)) 18px 8px}
+.top h1{font-size:24px;color:var(--ink);text-shadow:none}
 .main{padding:8px 16px 24px}
 .tabbar{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
 .tabbar button{flex:1;max-width:144px;border:0;background:none;border-radius:0;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0 6px;min-height:58px;color:var(--soft);font-size:11px;font-weight:600}

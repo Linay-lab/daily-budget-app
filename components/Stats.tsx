@@ -15,7 +15,8 @@ export default function Stats() {
   const prevSpent = Object.values(prev).reduce((a, b) => a + b, 0); const spent = Object.values(cur).reduce((a, b) => a + b, 0); const fx = fixedTotal(ym, D.txs, D.recurring, D.today);
   const cats = [...new Set([...D.cats, ...Object.keys(cur), ...Object.keys(D.catBudgets)])].filter(c => cur[c] || prev[c] || D.catBudgets[c]).sort((a, b) => (cur[b] || 0) - (cur[a] || 0));
   const cmax = Math.max(1, ...cats.map(c => Math.max(cur[c] || 0, prev[c] || 0, D.catBudgets[c] || 0)));
-  const dmax = Math.max(1, ...plan.map(p => p.budget * 2.2), ...plan.map(p => Math.min(p.spent, Math.max(...plan.map(q => q.budget)) * 3)));
+  const maxBud = Math.max(0, ...plan.map(p => p.budget));
+  const dmax = Math.max(1, maxBud * 2.2, ...plan.map(p => maxBud ? Math.min(p.spent, maxBud * 3) : p.spent));
   const months = Array.from({ length: 6 }, (_, i) => shiftMonth(ym, i - 5)).map(m => ({ m, s: Object.values(categoryTotals(m, D.txs)).reduce((a, b) => a + b, 0), b: D.monthBudget(m) }));
   const mmax = Math.max(1, ...months.map(x => Math.max(x.s, x.b)));
   const top = cats[0]; const diff = spent - prevSpent;
@@ -25,6 +26,7 @@ export default function Stats() {
     <div className="stack-l">
       <MonthNav ym={ym} setYm={setYm} />
       <section className="card">
+        {mb === 0 && <p className="warnrow over" style={{ margin: '0 0 10px' }}>本月預算目前是 0，所以每一筆都算超支。請到「設定 → 依薪水自動分配」或「每月預算」設定金額。</p>}
         <h2 className="finding">{spent ? <>本月花了 {nt(spent)}，{spent <= mb ? `還在預算內，剩 ${nt(mb - spent)}` : `超出預算 ${nt(spent - mb)}`}</> : '這個月還沒有支出'}</h2>
         <div className="figs">
           <div><span>預算</span><b>{num(mb)}</b></div>
