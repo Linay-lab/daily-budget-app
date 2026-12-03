@@ -74,15 +74,24 @@ export function fixedTotal(ym: string, txs: Tx[], recurring: Recurring[], today:
 }
 
 /** 帳戶餘額：對帳金額 ± 對帳之後的收入、支出、轉帳（排除預算的支出仍會扣款） */
-export function balance(a: Account, txs: Tx[]): number {
-  let b = Number(a.base); const bt = new Date(a.base_ts).getTime();
+export type LedgerRow = { t: Tx; delta: number; counted: boolean; reason?: string };
+/** 一個帳戶的所有相關紀錄：每筆對餘額的加減，以及沒算進去的原因 */
+export function accountLedger(a: Account, txs: Tx[]): LedgerRow[] {
+  const bt = new Date(a.base_ts).getTime(); const out: LedgerRow[] = [];
   for (const t of txs) {
-    if (t.date < a.base_date) continue;
-    if (t.date === a.base_date && t.created_at && new Date(t.created_at).getTime() <= bt) continue;
-    if (t.account_id === a.id) b += t.kind === 'inc' ? Number(t.amount) : -Number(t.amount);
-    if (t.kind === 'xfer' && t.to_account_id === a.id) b += Number(t.amount);
+    let delta = 0;
+    if (t.account_id === a.id) delta += t.kind === 'inc' ? Number(t.amount) : -Number(t.amount);
+    if (t.kind === 'xfer' && t.to_account_id === a.id) delta += Number(t.amount);
+    if (!delta && t.account_id !== a.id && t.to_account_id !== a.id) continue;
+    let counted = true, reason: string | undefined;
+    if (t.date < a.base_date) { counted = false; reason = '早於起算日'; }
+    else if (t.date === a.base_date && t.created_at && new Date(t.created_at).getTime() <= bt) { counted = false; reason = '對帳金額已包含'; }
+    out.push({ t, delta, counted, reason });
   }
-  return b;
+  return out.sort((x, y) => y.t.date.localeCompare(x.t.date) || (y.t.created_at || '').localeCompare(x.t.created_at || ''));
+}
+export function balance(a: Account, txs: Tx[]): number {
+  return accountLedger(a, txs).reduce((b, r) => b + (r.counted ? r.delta : 0), Number(a.base));
 }
 
 export function categoryTotals(ym: string, txs: Tx[]): Record<string, number> {

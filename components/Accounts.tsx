@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { Account, balance, nt } from '@/lib/logic';
+import { Account, accountLedger, balance, nt, num } from '@/lib/logic';
 import { useData } from '@/lib/store';
 import { Modal, useAsync } from './ui';
 
@@ -9,7 +9,7 @@ const TYPE: Record<string, string> = { bank: '銀行', card: '信用卡', cash: 
 export default function Accounts() {
   const D = useData(); const run = useAsync();
   const [rec, setRec] = useState<Account | null>(null); const [recV, setRecV] = useState(''); const [recD, setRecD] = useState(D.today);
-  const [del, setDel] = useState<Account | null>(null);
+  const [del, setDel] = useState<Account | null>(null); const [view, setView] = useState<Account | null>(null);
   const [name, setName] = useState(''); const [type, setType] = useState<'bank' | 'card' | 'cash'>('bank'); const [bal, setBal] = useState('0'); const [bd, setBd] = useState(D.today);
   const [from, setFrom] = useState(''); const [to, setTo] = useState(''); const [amt, setAmt] = useState(''); const [xd, setXd] = useState(D.today);
   const pick = (t: string) => D.accounts.find(a => a.type === t)?.id || '';
@@ -29,12 +29,12 @@ export default function Accounts() {
                 <span className="muted small">{card ? '目前應繳' : '目前餘額'}</span>
                 <span className={'acc-v' + ((card && v > 0) || (!card && b < 0) ? ' neg' : '')}>{nt(v)}</span>
                 <span className="muted small">從 {a.base_date} 開始計算</span>
-                <div className="row"><button className="mini" onClick={() => { setRec(a); setRecV(String(Math.round(v))); setRecD(D.today); }}>對帳</button><button className="mini warn" onClick={() => setDel(a)}>刪除</button></div>
+                <div className="row"><button className="mini" onClick={() => setView(a)}>明細</button><button className="mini" onClick={() => { setRec(a); setRecV(String(Math.round(v))); setRecD(D.today); }}>對帳</button><button className="mini warn" onClick={() => setDel(a)}>刪除</button></div>
               </div>
             );
           })}
         </div>
-        <p className="note">餘額 = 最後一次對帳的實際金額，加減之後的收入、支出與轉帳。和網銀對不上時按「對帳」輸入網銀顯示的金額就好。</p>
+        <p className="note">餘額 = 起算金額 ＋ 收入 − 支出 ± 轉帳。按「明細」可以看每一筆怎麼算；和網銀對不上時按「對帳」輸入網銀顯示的金額。</p>
       </section>
 
       <section className="card">
@@ -84,6 +84,26 @@ export default function Accounts() {
       <Modal title="刪除帳戶" open={!!del} onClose={() => setDel(null)}>
         <p>確定刪除「{del?.name}」？相關紀錄會保留，但付款方式改為「未指定」。</p>
         <div className="row end"><button onClick={() => setDel(null)}>取消</button><button className="pri danger" onClick={async () => { if (await run(() => D.deleteAccount(del!.id), '已刪除帳戶')) setDel(null); }}>刪除</button></div>
+      </Modal>
+      <Modal title={(view?.name || '') + ' 的明細'} open={!!view} onClose={() => setView(null)} wide>
+        {view && (() => {
+          const rows = accountLedger(view, D.txs); const inc = rows.filter(r => r.counted && r.delta > 0).reduce((a, r) => a + r.delta, 0); const out = rows.filter(r => r.counted && r.delta < 0).reduce((a, r) => a - r.delta, 0);
+          const card = view.type === 'card'; const b = balance(view, D.txs);
+          return (<div className="stack">
+            <div className="ledger-sum">
+              <div><span>{view.base_date} 起算</span><b>{num(card ? -view.base : view.base)}</b></div>
+              <div><span>{card ? '還款／退款' : '收入＋轉入'}</span><b className="inc">+{num(inc)}</b></div>
+              <div><span>{card ? '刷卡' : '支出＋轉出'}</span><b>−{num(out)}</b></div>
+              <div><span>{card ? '目前應繳' : '目前餘額'}</span><b>{nt(card ? -b : b)}</b></div>
+            </div>
+            {rows.length ? <ul className="txs">{rows.map(r => (
+              <li key={r.t.id} className={'tx' + (r.counted ? '' : ' x')}>
+                <span className="tx-main" style={{ cursor: 'default' }}><span className="tx-name">{r.t.name || '(未命名)'}{!r.counted && <em className="tag warn">不計入：{r.reason}</em>}</span><span className="tx-sub">{r.t.date} · {r.t.kind === 'inc' ? '收入' : r.t.kind === 'xfer' ? '轉帳' : '支出'}</span></span>
+                <span className={'amt' + (r.delta > 0 ? ' inc' : '')}>{r.delta > 0 ? '+' : '−'}{num(Math.abs(r.delta))}</span>
+              </li>))}</ul> : <p className="empty">這個帳戶還沒有任何紀錄。記帳時在「付款方式／收到在哪裡」選它，就會出現在這裡。</p>}
+            {rows.some(r => !r.counted) && <p className="note">「早於起算日」的紀錄沒有算進餘額。要算進去，按「對帳」把開始日期改到更早，並填那天一開始的金額。</p>}
+          </div>);
+        })()}
       </Modal>
     </div>
   );
