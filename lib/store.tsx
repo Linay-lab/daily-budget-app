@@ -107,7 +107,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
   // 固定支出自動入帳
   useEffect(() => {
     if (loading || posting.current || !d.recurring.length) return;
-    const due = dueRecurring(d.recurring, d.txs, today); if (!due.length) return;
+    // 使用者刪掉的固定支出，當月不再自動補回
+    const due = dueRecurring(d.recurring, d.txs, today).filter(x => d.monthBudgets[`cfg:skip:${x.r.id}:${x.date.slice(0, 7)}`] == null); if (!due.length) return;
     posting.current = true;
     (async () => {
       for (const { r, date } of due) {
@@ -127,8 +128,16 @@ export function DataProvider({ children }: { children: ReactNode }) {
       async addTx(t) { const { data, error } = await s().from('transactions').insert(t).select().single(); fail(error); const n = norm(data); setTxs(x => [...x, n]); return n; },
       async addTxs(list) { if (!list.length) return 0; const { data, error } = await s().from('transactions').insert(list).select(); fail(error); setTxs(x => [...x, ...(data || []).map(norm)]); return data?.length || 0; },
       async updateTx(id, p) { const { error } = await s().from('transactions').update(p).eq('id', id); fail(error); setTxs(x => x.map(t => t.id === id ? { ...t, ...p } : t)); },
-      async deleteTxs(ids) { const gone = d.txs.filter(t => ids.includes(t.id)); const { error } = await s().from('transactions').delete().in('id', ids); fail(error); setTxs(x => x.filter(t => !ids.includes(t.id))); return gone; },
-      async restoreTxs(list) { const { data, error } = await s().from('transactions').insert(list.map(({ ...t }) => t)).select(); fail(error); setTxs(x => [...x, ...(data || []).map(norm)]); },
+      async deleteTxs(ids) {
+        const gone = d.txs.filter(t => ids.includes(t.id));
+        // 先記下「這個月跳過這筆固定支出」，否則刪掉後會被自動補回來
+        const skips = gone.filter(t => t.recurring_id).map(t => ({ month: `cfg:skip:${t.recurring_id}:${t.date.slice(0, 7)}`, amount: 1, user_id: d.profile!.id }));
+        if (skips.length) { fail((await s().from('month_budgets').upsert(skips)).error); setD(x => ({ ...x, monthBudgets: { ...x.monthBudgets, ...Object.fromEntries(skips.map(k => [k.month, 1])) } })); }
+        const { error } = await s().from('transactions').delete().in('id', ids); fail(error); setTxs(x => x.filter(t => !ids.includes(t.id))); return gone;
+      },
+      async restoreTxs(list) {
+        const keys = list.filter(t => t.recurring_id).map(t => `cfg:skip:${t.recurring_id}:${t.date.slice(0, 7)}`);
+        if (keys.length) { await s().from('month_budgets').delete().in('month', keys); setD(x => { const m = { ...x.monthBudgets }; keys.forEach(k => delete m[k]); return { ...x, monthBudgets: m }; }); } const { data, error } = await s().from('transactions').insert(list.map(({ ...t }) => t)).select(); fail(error); setTxs(x => [...x, ...(data || []).map(norm)]); },
       async saveProfile(p) { const { error } = await s().from('profiles').update(p).eq('id', d.profile!.id); fail(error); setD(x => ({ ...x, profile: { ...x.profile!, ...p } })); },
       async setMonthBudget(ym, v) {
         if (v == null) fail((await s().from('month_budgets').delete().eq('month', ym)).error);

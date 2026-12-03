@@ -31,53 +31,13 @@ export default function Settings({ email }: { email: string }) {
 
   return (
     <div className="stack-l">
-      <section className="card">
-        <h2>依薪水自動分配</h2>
+      <details className="card fold">
+        <summary><span>薪水分配</span><small>每日與分類預算自動算好</small></summary>
         <SalaryPlan />
-      </section>
+      </details>
 
-      <section className="card">
-        <h2>每月預算（手動調整）</h2>
-        <div className="grid2">
-          <label>預設每月預算<input type="number" inputMode="numeric" value={def} onChange={e => setDef(e.target.value)} onBlur={() => { const v = Math.max(0, Number(def) || 0); if (v !== D.profile?.monthly_budget) run(() => D.saveProfile({ monthly_budget: v }), '已更新預設預算'); }} /></label>
-          <label>{Number(ym.slice(5))} 月預算（空白＝用預設）<input type="number" inputMode="numeric" value={mon} onChange={e => setMon(e.target.value)} onBlur={() => { const v = mon === '' ? null : Math.max(0, Number(mon)); if (v !== (D.monthBudgets[ym] ?? null)) run(() => D.setMonthBudget(ym, v), '已更新本月預算'); }} /></label>
-        </div>
-        <p className="note">每日預算自動生成：（本月預算 − 之前已花 − 手動指定日）÷ 剩下的天數。今天多花，之後每天自動少一點。</p>
-        <details>
-          <summary>每日預算明細（點金額就能修改那一天）</summary>
-          <div className="row between" style={{ marginTop: 10 }}><MonthNav ym={ym} setYm={setYm} /><button className="mini warn" onClick={() => run(() => D.clearOverrides(ym), '本月已全部恢復自動')}>全部恢復自動</button></div>
-          <ul className="days-list">
-            {plan.map(p => (
-              <li key={p.date} className={p.date === D.today ? 'now' : ''}>
-                <span>{p.day} 日（{WD[new Date(p.date + 'T00:00').getDay()]}）</span>
-                <span className="muted">{p.auto ? '自動' : '手動'}</span>
-                <button type="button" className="mini day-btn" onClick={() => setEditDay(p.date)}>{num(p.budget)} ✎</button>
-              </li>
-            ))}
-          </ul>
-        </details>
-      </section>
-
-      <section className="card">
-        <h2>分類預算</h2>
-        <p className="note">每月上限，用到 80% 首頁會提醒。空白＝不限制。套用上方薪水分配時會依比例自動帶入，也可以在這裡直接改金額。</p>
-        <ul className="catset">
-          {D.cats.map(c => {
-            const custom = !(CATS as readonly string[]).includes(c); const b = D.catBudgets[c];
-            return (
-              <li key={c}><span className="cn"><span className="dot" style={{ background: colorFor(c) }} />{c}{custom && <button type="button" className="mini warn" style={{ marginLeft: 6 }} onClick={() => run(() => D.removeCategory(c), `已移除「${c}」`)}>移除</button>}</span>
-                <input type="number" inputMode="numeric" placeholder="不限" defaultValue={b ? b : ''} key={c + (b ?? '')}
-                  onBlur={e => { const v = e.target.value === '' ? null : Math.max(0, Number(e.target.value)); if ((v || null) !== (b || null)) run(() => D.setCatBudget(c, v), `已更新${c}預算`); }} /></li>
-            );
-          })}
-        </ul>
-        <form className="row" style={{ marginTop: 10 }} onSubmit={async e => { e.preventDefault(); e.stopPropagation(); const n = newCat.trim(); if (!n) return; if (D.cats.includes(n)) { toast('已經有這個分類了'); return; } if (await run(() => D.addCategory(n), `已新增分類「${n}」`)) setNewCat(''); }}>
-          <input className="grow" value={newCat} maxLength={10} onChange={e => setNewCat(e.target.value)} placeholder="新增分類，例如 寵物、孝親、學習" /><button>新增</button>
-        </form>
-      </section>
-
-      <section className="card">
-        <h2>固定支出</h2>
+      <details className="card fold">
+        <summary><span>固定支出</span><small>房租、貸款、訂閱每月自動記</small></summary>
         <p className="note">房租、訂閱、保險等，每月到了那天會自動入帳。</p>
         <ul className="plain">
           {D.recurring.map(r => (
@@ -99,10 +59,50 @@ export default function Settings({ email }: { email: string }) {
           <div className="full"><AccountSelect value={facc} onChange={setFacc} /></div>
           <button className="pri full">新增固定支出</button>
         </form>
-      </section>
+      </details>
 
-      <section className="card">
-        <h2>自動排除／刪除規則</h2>
+      <details className="card fold">
+        <summary><span>分類預算</span><small>各分類每月上限</small></summary>
+        <p className="note">每月上限，用到 80% 首頁會提醒。空白＝不限制。套用上方薪水分配時會依比例自動帶入，也可以在這裡直接改金額。</p>
+        <ul className="catset">
+          {D.cats.map(c => {
+            const custom = !(CATS as readonly string[]).includes(c); const b = D.catBudgets[c];
+            return (
+              <li key={c}><span className="cn"><span className="dot" style={{ background: colorFor(c) }} />{c}{custom && <button type="button" className="mini warn" style={{ marginLeft: 6 }} onClick={() => run(() => D.removeCategory(c), `已移除「${c}」`)}>移除</button>}</span>
+                <input type="number" inputMode="numeric" placeholder="不限" defaultValue={b ? b : ''} key={c + (b ?? '')}
+                  onBlur={e => { const v = e.target.value === '' ? null : Math.max(0, Number(e.target.value)); if ((v || null) !== (b || null)) run(() => D.setCatBudget(c, v), `已更新${c}預算`); }} /></li>
+            );
+          })}
+        </ul>
+        <form className="row" style={{ marginTop: 10 }} onSubmit={async e => { e.preventDefault(); e.stopPropagation(); const n = newCat.trim(); if (!n) return; if (D.cats.includes(n)) { toast('已經有這個分類了'); return; } if (await run(() => D.addCategory(n), `已新增分類「${n}」`)) setNewCat(''); }}>
+          <input className="grow" value={newCat} maxLength={10} onChange={e => setNewCat(e.target.value)} placeholder="新增分類，例如 寵物、孝親、學習" /><button>新增</button>
+        </form>
+      </details>
+
+      <details className="card fold">
+        <summary><span>手動調整預算</span><small>改月預算或某一天</small></summary>
+        <div className="grid2">
+          <label>預設每月預算<input type="number" inputMode="numeric" value={def} onChange={e => setDef(e.target.value)} onBlur={() => { const v = Math.max(0, Number(def) || 0); if (v !== D.profile?.monthly_budget) run(() => D.saveProfile({ monthly_budget: v }), '已更新預設預算'); }} /></label>
+          <label>{Number(ym.slice(5))} 月預算（空白＝用預設）<input type="number" inputMode="numeric" value={mon} onChange={e => setMon(e.target.value)} onBlur={() => { const v = mon === '' ? null : Math.max(0, Number(mon)); if (v !== (D.monthBudgets[ym] ?? null)) run(() => D.setMonthBudget(ym, v), '已更新本月預算'); }} /></label>
+        </div>
+        <p className="note">每日預算自動生成：（本月預算 − 之前已花 − 手動指定日）÷ 剩下的天數。今天多花，之後每天自動少一點。</p>
+        <details>
+          <summary>每日預算明細（點金額就能修改那一天）</summary>
+          <div className="row between" style={{ marginTop: 10 }}><MonthNav ym={ym} setYm={setYm} /><button className="mini warn" onClick={() => run(() => D.clearOverrides(ym), '本月已全部恢復自動')}>全部恢復自動</button></div>
+          <ul className="days-list">
+            {plan.map(p => (
+              <li key={p.date} className={p.date === D.today ? 'now' : ''}>
+                <span>{p.day} 日（{WD[new Date(p.date + 'T00:00').getDay()]}）</span>
+                <span className="muted">{p.auto ? '自動' : '手動'}</span>
+                <button type="button" className="mini day-btn" onClick={() => setEditDay(p.date)}>{num(p.budget)} ✎</button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      </details>
+
+      <details className="card fold">
+        <summary><span>自動排除規則</span><small>代買、報帳的店自動處理</small></summary>
         <p className="note">店名或品項含關鍵字就自動處理，例如幫家人代買、公司報帳的店。</p>
         <ul className="plain">
           {D.rules.map(r => <li key={r.id} className="row between"><span><b>{r.keyword}</b> <span className="muted">{r.action === 'delete' ? '自動刪除（不匯入）' : '排除預算（保留紀錄）'}</span></span><button className="mini warn" onClick={() => run(() => D.deleteRule(r.id))}>移除</button></li>)}
@@ -118,17 +118,10 @@ export default function Settings({ email }: { email: string }) {
           for (const t of D.txs) { if (t.kind !== 'exp') continue; const r = D.rules.find(r => (t.name + ' ' + (t.items || '')).includes(r.keyword)); if (!r) continue; if (r.action === 'delete' && t.source === 'carrier') del.push(t.id); else if (!t.excluded) { await D.updateTx(t.id, { excluded: true }); ex++; } }
           if (del.length) await D.deleteTxs(del); toast(`排除 ${ex} 筆、刪除 ${del.length} 筆`);
         })}>套用規則到現有紀錄</button>
-      </section>
+      </details>
 
-      <section className="card">
-        <h2>手機條碼載具</h2>
-        <form className="row" onSubmit={e => { e.preventDefault(); if (/^\/[0-9A-Z.+\-]{7}$/.test(code)) run(() => D.saveProfile({ carrier_code: code }), '已儲存'); else toast('格式應為 / 加 7 碼'); }}>
-          <input className="grow" value={code} onChange={e => setCode(e.target.value.toUpperCase())} placeholder="/ABC+123" /><button>儲存</button>
-        </form>
-      </section>
-
-      <section className="card">
-        <h2>付款後自動入帳</h2>
+      <details className="card fold">
+        <summary><span>付款後自動記帳</span><small>Apple Pay／銀行通知</small></summary>
         <p className="note">讓手機在付款後自動把金額送進來，不用自己輸入。這組金鑰等於你的帳本鑰匙，不要給別人。</p>
         <div className="kv"><span>網址</span><code>{endpoint}</code><button className="mini" onClick={() => copy(endpoint)}>複製</button></div>
         <div className="kv"><span>金鑰</span><code>{token}</code><button className="mini" onClick={() => copy(token)}>複製</button></div>
@@ -151,20 +144,24 @@ export default function Settings({ email }: { email: string }) {
             <li>帳本會從通知文字自動找出金額。同一筆之後匯入載具時會自動配對，不會重複。</li>
           </ol>
         </details>
-      </section>
+      </details>
 
-      <section className="card">
-        <h2>登入密碼</h2>
+      <details className="card fold">
+        <summary><span>手機條碼載具</span></summary>
+        <form className="row" onSubmit={e => { e.preventDefault(); if (/^\/[0-9A-Z.+\-]{7}$/.test(code)) run(() => D.saveProfile({ carrier_code: code }), '已儲存'); else toast('格式應為 / 加 7 碼'); }}>
+          <input className="grow" value={code} onChange={e => setCode(e.target.value.toUpperCase())} placeholder="/ABC+123" /><button>儲存</button>
+        </form>
+      </details>
+
+      <details className="card fold">
+        <summary><span>帳號與密碼</span></summary>
         <p className="note">設一組密碼，之後在主畫面 App 用「改用密碼登入」就能直接進來，不用每次收信。</p>
         <form className="row" style={{ marginTop: 10 }} onSubmit={async e => { e.preventDefault(); e.stopPropagation(); if (npw.length < 6) { toast('密碼至少 6 個字'); return; } if (await run(async () => { const { error } = await sb().auth.updateUser({ password: npw }); if (error) throw error; }, '密碼已設定')) setNpw(''); }}>
           <input className="grow" type="password" autoComplete="new-password" minLength={6} placeholder="至少 6 個字" value={npw} onChange={e => setNpw(e.target.value)} /><button className="pri">儲存</button>
         </form>
-      </section>
-
-      <section className="card">
-        <h2>帳號</h2>
         <div className="row between"><span className="muted">{email}</span><button onClick={() => sb().auth.signOut()}>登出</button></div>
-      </section>
+      </details>
+
       <DayBudgetModal date={editDay} onClose={() => setEditDay(null)} />
       <Modal title="編輯固定支出" open={!!editRec} onClose={() => setEditRec(null)}>
         {editRec && <form className="grid2" onSubmit={async e => { e.preventDefault(); e.stopPropagation(); const r = editRec; if (!r.name.trim() || !(Number(r.amount) > 0)) return; if (await run(() => D.updateRecurring(r.id, { name: r.name.trim(), amount: Number(r.amount), day_of_month: Math.min(31, Math.max(1, Number(r.day_of_month) || 1)), category: r.category, account_id: r.account_id || null }), '已更新固定支出')) setEditRec(null); }}>

@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { colorFor, fixedTotal, num, planMonth, shiftMonth } from '@/lib/logic';
 import { useData } from '@/lib/store';
-import { useAsync } from './ui';
+import { Seg, useAsync } from './ui';
 
 // 設定值存在 month_budgets 的特殊鍵（不需要改資料庫結構）
 export const K_SALARY = 'cfg:salary';                       // 最近一次的薪水（預設值）
@@ -10,16 +10,23 @@ const kSalaryOf = (ym: string) => `cfg:salary:${ym}`;       // 每個月各自�
 const K_SAVE_PCT = 'cfg:savepct';                           // 存錢比例 ×10（例：125 = 12.5%）
 const K_SAVE_AMT = 'cfg:saveamt';                           // 自訂存錢金額（-1 = 用比例）
 const kPct = (c: string) => `cfg:pct:${c}`;                 // 分類比例 ×10
+const K_PAYLAST = 'cfg:paylast';                            // 1 = 用上個月入帳的薪水分配這個月
 // 分類預算的建議比例（佔生活費）；固定支出類（例如貸款）預設 0
 const TEMPLATE: Record<string, number> = { 餐飲: 35, 超商: 5, 日用品: 10, 交通: 10, 娛樂: 10, 購物: 10, 醫療: 5, 居家: 5, 其他: 10 };
 
 /** 依薪水自動分配：薪水 − 存錢 ＝ 這個月的預算；扣掉固定支出後的生活費再依比例分給各分類 */
+const srcYmOf = (ym: string, w: 'this' | 'last') => (w === 'last' ? shiftMonth(ym, -1) : ym);
+
 export function SalaryPlan({ compact, onDone }: { compact?: boolean; onDone?: () => void }) {
   const D = useData(); const run = useAsync();
   const ym = D.today.slice(0, 7); const MB = D.monthBudgets;
   const incOf = (m: string) => D.txs.filter(t => t.kind === 'inc' && t.date.startsWith(m)).reduce((s, t) => s + t.amount, 0);
-  const guess = MB[kSalaryOf(ym)] ?? (incOf(ym) || MB[K_SALARY] || incOf(shiftMonth(ym, -1)) || 0);
+  const [payLast, setPayLast] = useState<'this' | 'last'>(MB[K_PAYLAST] === 1 ? 'last' : 'this');
+  const srcYm = payLast === 'last' ? shiftMonth(ym, -1) : ym;
+  const srcInc = incOf(srcYm);
+  const guess = MB[kSalaryOf(ym)] ?? (srcInc || MB[K_SALARY] || 0);
   const [salary, setSalary] = useState(guess ? String(guess) : '');
+  useEffect(() => { if (srcInc && MB[kSalaryOf(ym)] == null) setSalary(String(srcInc)); }, [payLast]); // eslint-disable-line react-hooks/exhaustive-deps
   const [useAmt, setUseAmt] = useState(MB[K_SAVE_AMT] != null && MB[K_SAVE_AMT] >= 0);
   const [pct, setPct] = useState(String(MB[K_SAVE_PCT] != null ? MB[K_SAVE_PCT] / 10 : 10));
   const [amt, setAmt] = useState(MB[K_SAVE_AMT] != null && MB[K_SAVE_AMT] >= 0 ? String(MB[K_SAVE_AMT]) : '');
@@ -42,7 +49,7 @@ export function SalaryPlan({ compact, onDone }: { compact?: boolean; onDone?: ()
   async function apply() {
     if (!sal) return;
     const ok = await run(async () => {
-      await D.setMonthBudget(kSalaryOf(ym), sal); await D.setMonthBudget(K_SALARY, sal);
+      await D.setMonthBudget(kSalaryOf(ym), sal); await D.setMonthBudget(K_SALARY, sal); await D.setMonthBudget(K_PAYLAST, payLast === 'last' ? 1 : 0);
       await D.setMonthBudget(K_SAVE_PCT, Math.round(pctN * 10)); await D.setMonthBudget(K_SAVE_AMT, useAmt ? saving : -1);
       await D.setMonthBudget(ym, monthBudget);           // 這個月用這次的薪水
       await D.saveProfile({ monthly_budget: monthBudget }); // 之後的月份先沿用，換月時再依新薪水套用
@@ -56,8 +63,12 @@ export function SalaryPlan({ compact, onDone }: { compact?: boolean; onDone?: ()
 
   return (
     <div className="salary">
-      <label>{Number(ym.slice(5))} 月薪水（實拿）<input type="number" inputMode="numeric" min="0" placeholder="例如 36000" value={salary} onChange={e => setSalary(e.target.value)} /></label>
-      {incOf(ym) > 0 && Number(salary) !== incOf(ym) && <button type="button" className="link" style={{ alignSelf: 'flex-start' }} onClick={() => setSalary(String(incOf(ym)))}>用本月已記的收入 {num(incOf(ym))}</button>}
+      <div className="sal-save">
+        <span className="muted small">用哪個月入帳的薪水來分配 {Number(ym.slice(5))} 月？</span>
+        <Seg value={payLast} onChange={setPayLast} options={[['last', `上個月（${Number(srcYmOf(ym, 'last').slice(5))} 月）入帳`], ['this', `這個月（${Number(ym.slice(5))} 月）入帳`]]} />
+      </div>
+      <label>薪水金額（實拿）<input type="number" inputMode="numeric" min="0" placeholder="例如 36000" value={salary} onChange={e => setSalary(e.target.value)} /></label>
+      {srcInc > 0 && Number(salary) !== srcInc && <button type="button" className="link" style={{ alignSelf: 'flex-start' }} onClick={() => setSalary(String(srcInc))}>帶入 {Number(srcYm.slice(5))} 月已記的收入 {num(srcInc)}</button>}
 
       <div className="sal-save">
         <span className="muted small">每月先存起來</span>

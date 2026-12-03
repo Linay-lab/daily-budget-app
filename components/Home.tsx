@@ -81,8 +81,8 @@ export default function Home() {
 
       {!isNew && !setupDone && D.monthBudgets['cfg:salary'] != null && D.monthBudgets[`cfg:salary:${ym}`] == null && (
         <section className="card setup">
-          <h2>{Number(ym.slice(5))} 月的薪水入帳了嗎？</h2>
-          <p className="note" style={{ marginTop: 0 }}>新的月份到了，輸入這個月實拿的薪水，每日和分類預算會依你設定的比例重新分配。</p>
+          <h2>{Number(ym.slice(5))} 月的預算還沒分配</h2>
+          <p className="note" style={{ marginTop: 0 }}>新的月份到了，確認用來分配這個月的薪水（上個月或這個月入帳的），每日和分類預算會依你設定的比例重新分配。</p>
           <SalaryPlan compact onDone={() => setSetupDone(true)} />
           <button type="button" className="link" onClick={() => setSetupDone(true)}>先沿用上個月</button>
         </section>
