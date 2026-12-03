@@ -2,14 +2,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import JsBarcode from 'jsbarcode';
 import jsQR from 'jsqr';
-import { colorFor, Kind, Tx, categoryTotals, guessCat, nt, num, parseInvoiceQr, planMonth, fixedTotal, QrInvoice } from '@/lib/logic';
+import { START_DATE, START_TS, addDays, colorFor, Kind, Tx, categoryTotals, guessCat, nt, num, parseInvoiceQr, planMonth, fixedTotal, QrInvoice } from '@/lib/logic';
 import { useData } from '@/lib/store';
-import { Modal, Seg, useAsync } from './ui';
+import { Modal, Seg, useAsync, useToast } from './ui';
 import { EditTx, TxRow } from './TxList';
 import { AccountSelect, DayBudgetModal } from './Pickers';
 
 export default function Home() {
-  const D = useData(); const run = useAsync();
+  const D = useData(); const run = useAsync(); const toast = useToast();
   const ym = D.today.slice(0, 7);
   const plan = useMemo(() => planMonth(ym, D.monthBudget(ym), D.txs, D.overrides, { today: D.today, fixed: fixedTotal(ym, D.txs, D.recurring, D.today) }), [ym, D]);
   const td = plan.find(p => p.date === D.today)!;
@@ -22,13 +22,21 @@ export default function Home() {
   const [kind, setKind] = useState<Kind>('exp');
   const [amt, setAmt] = useState(''); const [name, setName] = useState(''); const [cat, setCat] = useState('餐飲');
   const [acct, setAcct] = useState(''); const [date, setDate] = useState(D.today); const [moreDate, setMoreDate] = useState(false);
+  const [toAcct, setToAcct] = useState('');
+  const accOf = (t: string) => D.accounts.find(a => a.type === t)?.id || '';
+  const lastKey = (k: Kind, side = '') => `budget-last-${k}${side}`;
+  const remembered = (k: Kind, side = '') => { try { const v = localStorage.getItem(lastKey(k, side)); return v && D.accounts.some(a => a.id === v) ? v : ''; } catch { return ''; } };
+  const pickDefaults = (k: Kind) => {
+    if (k === 'xfer') { setAcct(remembered(k) || accOf('bank')); setToAcct(remembered(k, 'to') || accOf('cash')); }
+    else setAcct(remembered(k) || (k === 'inc' ? accOf('bank') : accOf('cash')) || D.accounts[0]?.id || '');
+  };
   const [showBar, setShowBar] = useState(false); const [scan, setScan] = useState(false);
   const [edit, setEdit] = useState<Tx | null>(null); const [editDay, setEditDay] = useState<string | null>(null);
   const amtRef = useRef<HTMLInputElement>(null);
   const isNew = !D.txs.length && !Object.keys(D.monthBudgets).length && D.profile?.monthly_budget === 20000;
   const [setupDone, setSetupDone] = useState(false);
   const [mbIn, setMbIn] = useState('');
-  useEffect(() => { if (!acct && D.accounts[0]) setAcct(D.accounts.find(a => a.type === 'cash')?.id || D.accounts[0].id); }, [D.accounts, acct]);
+  useEffect(() => { if (!acct && D.accounts.length) pickDefaults(kind); }, [D.accounts]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setDate(D.today); }, [D.today]);
 
   const todays = D.txs.filter(t => t.date === D.today).slice().reverse();
@@ -36,8 +44,18 @@ export default function Home() {
 
   async function add(e: React.FormEvent) {
     e.preventDefault(); const a = Number(amt); if (!(a > 0)) { amtRef.current?.focus(); return; }
-    const ok = await run(() => D.addTx({ date, amount: a, name: name.trim() || (kind === 'inc' ? '收入' : cat), category: kind === 'inc' ? '收入' : cat, account_id: acct || null, kind, source: 'manual' }), (() => { const ac = D.accounts.find(x => x.id === acct); return !ac && kind === 'inc' ? '已記收入，但沒有選「收到在哪裡」，所以不會加到任何帳戶。可點這筆紀錄補選帳戶。' : ac && date < ac.base_date ? `已記錄。「${ac.name}」從 ${ac.base_date} 開始計算，這筆不會改變它的餘額，可到帳戶頁「對帳」把開始日期改早。` : kind === 'inc' ? '已記收入' : `已記 ${num(a)}`; })());
-    if (ok) { setAmt(''); setName(''); setDate(D.today); setMoreDate(false); }
+    let row: Partial<Tx>;
+    if (kind === 'xfer') {
+      if (!acct || !toAcct || acct === toAcct) { toast('請選擇兩個不同的帳戶'); return; }
+      const ta = D.accounts.find(x => x.id === toAcct), fa = D.accounts.find(x => x.id === acct);
+      const nm = ta?.type === 'card' ? '繳信用卡費' : ta?.type === 'cash' && fa?.type === 'bank' ? '領現金' : '轉帳';
+      row = { date, amount: a, name: name.trim() || nm, kind: 'xfer', source: 'manual', account_id: acct, to_account_id: toAcct };
+    } else row = { date, amount: a, name: name.trim() || (kind === 'inc' ? '收入' : cat), category: kind === 'inc' ? '收入' : cat, account_id: acct || null, kind, source: 'manual' };
+    const ok = await run(() => D.addTx(row), kind === 'xfer' ? `已記錄${row.name}` : kind === 'inc' ? (acct ? '已記收入' : '已記收入（沒選帳戶，不會加到任何帳戶）') : `已記 ${num(a)}`);
+    if (ok) {
+      try { if (acct) localStorage.setItem(lastKey(kind), acct); if (kind === 'xfer' && toAcct) localStorage.setItem(lastKey(kind, 'to'), toAcct); } catch { /* */ }
+      setAmt(''); setName(''); setDate(D.today); setMoreDate(false);
+    }
   }
 
   return (
@@ -69,15 +87,28 @@ export default function Home() {
       </div>
 
       <form className="card" onSubmit={add}>
-        <div className="row between"><h2>記一筆</h2><Seg value={kind} onChange={k => { setKind(k); const want = k === 'inc' ? 'bank' : 'cash'; const a = D.accounts.find(x => x.type === want); if (a) setAcct(a.id); }} options={[['exp', '支出'], ['inc', '收入']]} /></div>
+        <div className="row between"><h2>記一筆</h2><Seg value={kind} onChange={k => { setKind(k); pickDefaults(k); }} options={[['exp', '支出'], ['inc', '收入'], ['xfer', '轉帳']]} /></div>
         <div className="amt-in"><span>$</span><input ref={amtRef} type="number" inputMode="numeric" min="1" placeholder="0" value={amt} onChange={e => setAmt(e.target.value)} aria-label="金額" /></div>
         {kind === 'exp' && <div className="chips">{D.cats.map(c => <button type="button" key={c} className="chip" aria-pressed={cat === c} onClick={() => setCat(c)}><span className="dot" style={{ background: colorFor(c) }} />{c}</button>)}</div>}
+        {kind === 'xfer' && <div className="chips">
+          <button type="button" className="chip" onClick={async () => { let c = accOf('cash'); if (!c) await run(async () => { c = (await D.addAccount({ name: '現金', type: 'cash', base: 0, base_date: START_DATE, base_ts: START_TS })).id; }); setAcct(accOf('bank')); setToAcct(c); }}>領現金（銀行 → 現金）</button>
+          <button type="button" className="chip" onClick={() => { setAcct(accOf('bank')); setToAcct(accOf('card')); }}>繳卡費（銀行 → 信用卡）</button>
+        </div>}
         <div className="grid2">
-          <label>項目（可省略）<input value={name} placeholder={kind === 'inc' ? '薪水' : '午餐'} onChange={e => { setName(e.target.value); if (kind === 'exp' && e.target.value.length > 1) { const g = guessCat(e.target.value); if (g !== '其他') setCat(g); } }} /></label>
-          <AccountSelect value={acct} onChange={setAcct} kind={kind === 'inc' ? 'inc' : 'exp'} />
-          {moreDate ? <label>日期<input type="date" value={date} onChange={e => setDate(e.target.value)} /></label> : <button type="button" className="link" onClick={() => setMoreDate(true)}>改日期</button>}
+          {kind === 'xfer' ? <>
+            <AccountSelect value={acct} onChange={setAcct} kind="any" label="從" />
+            <AccountSelect value={toAcct} onChange={setToAcct} kind="any" label="到" />
+          </> : <>
+            <label>項目（可省略）<input value={name} placeholder={kind === 'inc' ? '薪水' : '午餐'} onChange={e => { setName(e.target.value); if (kind === 'exp' && e.target.value.length > 1) { const g = guessCat(e.target.value); if (g !== '其他') setCat(g); } }} /></label>
+            <AccountSelect value={acct} onChange={setAcct} kind={kind === 'inc' ? 'inc' : 'exp'} />
+          </>}
         </div>
-        <button className="pri block">加入</button>
+        <div className="date-chips">
+          {[0, 1, 2].map(n => { const d = addDays(D.today, -n); return <button type="button" key={n} className="chip" aria-pressed={date === d && !moreDate} onClick={() => { setDate(d); setMoreDate(false); }}>{['今天', '昨天', '前天'][n]}</button>; })}
+          {moreDate || ![0, 1, 2].some(n => addDays(D.today, -n) === date) ? <input type="date" value={date} max={D.today} onChange={e => setDate(e.target.value)} aria-label="日期" /> : <button type="button" className="chip" onClick={() => setMoreDate(true)}>其他日期</button>}
+        </div>
+        <button className="pri block">{kind === 'xfer' ? '記錄轉帳' : '加入'}</button>
+        {kind === 'xfer' && <p className="note">轉帳只是錢換地方放，不算花費，不會扣每日預算。</p>}
       </form>
 
       <section className="card">

@@ -74,6 +74,10 @@ export function fixedTotal(ym: string, txs: Tx[], recurring: Recurring[], today:
 }
 
 /** 帳戶餘額：對帳金額 ± 對帳之後的收入、支出、轉帳（排除預算的支出仍會扣款） */
+/** 帳戶「開始金額」模式：起算日設成很早，所有紀錄都會算進餘額 */
+export const START_DATE = '2000-01-01';
+export const START_TS = '2000-01-01T00:00:00Z';
+
 export type LedgerRow = { t: Tx; delta: number; counted: boolean; reason?: string };
 /** 一個帳戶的所有相關紀錄：每筆對餘額的加減，以及沒算進去的原因 */
 export function accountLedger(a: Account, txs: Tx[]): LedgerRow[] {

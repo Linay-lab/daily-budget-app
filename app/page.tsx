@@ -11,7 +11,7 @@ import Accounts from '@/components/Accounts';
 import Settings from '@/components/Settings';
 import { LoginV2 as Login } from '@/components/Login';
 
-const TABS = [['home', '首頁', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'], ['records', '明細', 'M4 6h16M4 12h16M4 18h10'], ['stats', '統計', 'M5 20V10M12 20V4M19 20v-7'], ['accounts', '帳戶', 'M3 7h18v12H3zM3 11h18M7 15h3'], ['settings', '設定', 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 12h2M18 12h2M12 4v2M12 18v2']] as const;
+const TABS = [['home', '今天', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'], ['records', '消費明細', 'M4 6h16M4 12h16M4 18h10'], ['stats', '統計', 'M5 20V10M12 20V4M19 20v-7'], ['accounts', '帳戶', 'M3 7h18v12H3zM3 11h18M7 15h3'], ['settings', '設定', 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 12h2M18 12h2M12 4v2M12 18v2']] as const;
 type Tab = typeof TABS[number][0];
 
 export default function Page() {
@@ -30,6 +30,8 @@ export default function Page() {
   return <ToastProvider><DataProvider key={session.user.id}><Shell email={session.user.email || ''} /></DataProvider></ToastProvider>;
 }
 
+function todayTitle() { const d = new Date(); return `${d.getMonth() + 1} 月 ${d.getDate()} 日（${'日一二三四五六'[d.getDay()]}）`; }
+
 function Shell({ email }: { email: string }) {
   const D = useData();
   const [tab, setTab] = useState<Tab>('home');
@@ -41,7 +43,7 @@ function Shell({ email }: { email: string }) {
   const go = (t: Tab) => { setTab(t); history.replaceState(null, '', '#' + t); window.scrollTo(0, 0); };
   return (
     <div className="app">
-      <header className="top"><h1>每日預算{isDemo() && <em className="tag">試玩模式</em>}</h1><span className="muted small">{D.error ? '⚠ ' + D.error : D.loading ? '同步中…' : ''}</span></header>
+      <header className="top"><h1>{tab === 'home' ? todayTitle() : TABS.find(t => t[0] === tab)![1]}{isDemo() && <em className="tag">試玩模式</em>}</h1><span className="muted small">{D.error ? '⚠ ' + D.error : D.loading ? '同步中…' : ''}</span></header>
       <main className="main">
         {D.loading ? <p className="muted">載入中…</p> : !D.profile ? <div className="card"><p>找不到你的設定資料，請確認 Supabase 已執行 schema.sql。</p><button onClick={() => D.reload()}>重新整理</button></div> : (
           <>

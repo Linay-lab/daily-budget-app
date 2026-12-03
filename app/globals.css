@@ -235,3 +235,5 @@ input[type=date]::-webkit-calendar-picker-indicator{margin-left:auto}
 .ledger-sum span{display:block;font-size:12px;color:var(--soft)}
 .ledger-sum b{font-size:18px;white-space:nowrap}
 .ledger-sum b.inc{color:var(--green)}
+.date-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:12px}
+.date-chips input{width:auto;flex:1;min-width:10em;min-height:38px;padding:6px 10px}

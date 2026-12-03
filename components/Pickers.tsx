@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { ACC_TYPE, num, planMonth, fixedTotal } from '@/lib/logic';
+import { ACC_TYPE, START_DATE, START_TS, num, planMonth, fixedTotal } from '@/lib/logic';
 import { useData } from '@/lib/store';
 import { Modal, useAsync } from './ui';
 
@@ -32,7 +32,7 @@ export function AccountSelect({ value, onChange, kind = 'exp', label }: { value:
         <form className="stack" onSubmit={async e => {
           e.preventDefault(); e.stopPropagation(); if (!name.trim()) return;
           let made: string | null = null;
-          if (await run(async () => { const a = await D.addAccount({ name: name.trim(), type, base: 0, base_date: D.today, base_ts: new Date().toISOString() }); made = a.id; }, '已新增')) {
+          if (await run(async () => { const a = await D.addAccount({ name: name.trim(), type, base: 0, base_date: START_DATE, base_ts: START_TS }); made = a.id; }, '已新增')) {
             if (made) onChange(made); setName(''); setPick(0); setOpen(false);
           }
         }}>
@@ -40,7 +40,7 @@ export function AccountSelect({ value, onChange, kind = 'exp', label }: { value:
             {OPTS.map(([, l], i) => <button type="button" key={i} className="chip" aria-pressed={pick === i} onClick={() => { setPick(i); if (i === 3) setName('現金'); else if (name === '現金') setName(''); }}>{l}</button>)}
           </div>
           <label>名稱<input value={name} onChange={e => setName(e.target.value)} placeholder={type === 'card' ? '例如 國泰 CUBE 卡' : type === 'bank' ? '例如 中信 薪轉戶' : '例如 LINE Pay'} autoFocus /></label>
-          <p className="note">類型：{ACC_TYPE[type]}。餘額之後可以到「帳戶」頁對帳設定。</p>
+          <p className="note">類型：{ACC_TYPE[type]}。金額之後可以到「帳戶」頁按「修改」設定。</p>
           <button className="pri block">新增</button>
         </form>
       </Modal>

@@ -50,7 +50,7 @@ function firstSetup() {
     fail(error);
     if (data && data.length) {
       const { data: acc } = await s.from('accounts').select('id').limit(1);
-      if (!acc?.length) fail((await s.from('accounts').insert([{ name: '現金', type: 'cash', base: 0 }, { name: '信用卡', type: 'card', base: 0 }, { name: '銀行帳戶', type: 'bank', base: 0 }])).error);
+      if (!acc?.length) fail((await s.from('accounts').insert([{ name: '現金', type: 'cash', base: 0 }, { name: '信用卡', type: 'card', base: 0 }, { name: '銀行帳戶', type: 'bank', base: 0 }].map(x => ({ ...x, base_date: '2000-01-01', base_ts: '2000-01-01T00:00:00Z' })))).error);
     }
   })().finally(() => { setupOnce = null; });
   return setupOnce;
