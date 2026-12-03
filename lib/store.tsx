@@ -87,13 +87,6 @@ export function DataProvider({ children }: { children: ReactNode }) {
       // 舊名稱「錢包現金」改成「現金」
       const old = (a.data || []).filter((x: any) => x.name === '錢包現金' && x.type === 'cash');
       if (old.length) { await s.from('accounts').update({ name: '現金' }).in('id', old.map((x: any) => x.id)); a = await s.from('accounts').select('*').order('created_at'); fail(a.error); }
-      // 清掉之前同時建立造成的重複「錢包現金」（只刪沒有任何紀錄、餘額 0 的多餘那幾個）
-      const cash = (a.data || []).filter((x: any) => x.name === '現金' && x.type === 'cash' && Number(x.base) === 0);
-      const extra = cash.slice(1).filter((x: any) => !txs.some(t => t.account_id === x.id || t.to_account_id === x.id));
-      if (extra.length) {
-        await s.from('accounts').delete().in('id', extra.map((x: any) => x.id));
-        a = await s.from('accounts').select('*').order('created_at'); fail(a.error);
-      }
       const map = (rows: any[], k: string) => Object.fromEntries((rows || []).map(x => [x[k], Number(x.amount)]));
       setD({
         profile: p.data as Profile, accounts: (a.data as Account[]).map(x => ({ ...x, base: Number(x.base) })), txs,
