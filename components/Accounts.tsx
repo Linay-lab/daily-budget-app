@@ -10,7 +10,7 @@ export default function Accounts() {
   const D = useData(); const run = useAsync();
   const [rec, setRec] = useState<Account | null>(null); const [recV, setRecV] = useState(''); const [recD, setRecD] = useState(D.today);
   const [del, setDel] = useState<Account | null>(null);
-  const [name, setName] = useState(''); const [type, setType] = useState<'bank' | 'card' | 'cash'>('bank'); const [bal, setBal] = useState('0');
+  const [name, setName] = useState(''); const [type, setType] = useState<'bank' | 'card' | 'cash'>('bank'); const [bal, setBal] = useState('0'); const [bd, setBd] = useState(D.today);
   const [from, setFrom] = useState(''); const [to, setTo] = useState(''); const [amt, setAmt] = useState(''); const [xd, setXd] = useState(D.today);
   const pick = (t: string) => D.accounts.find(a => a.type === t)?.id || '';
   const bank = D.accounts.filter(a => a.type !== 'card').reduce((s, a) => s + balance(a, D.txs), 0);
@@ -28,7 +28,7 @@ export default function Accounts() {
                 <div className="row between"><b>{a.name}</b><em className="tag">{TYPE[a.type]}</em></div>
                 <span className="muted small">{card ? '目前應繳' : '目前餘額'}</span>
                 <span className={'acc-v' + ((card && v > 0) || (!card && b < 0) ? ' neg' : '')}>{nt(v)}</span>
-                <span className="muted small">最後對帳 {a.base_date}</span>
+                <span className="muted small">從 {a.base_date} 開始計算</span>
                 <div className="row"><button className="mini" onClick={() => { setRec(a); setRecV(String(Math.round(v))); setRecD(D.today); }}>對帳</button><button className="mini warn" onClick={() => setDel(a)}>刪除</button></div>
               </div>
             );
@@ -40,10 +40,12 @@ export default function Accounts() {
       <section className="card">
         <h2>新增帳戶</h2>
         <p className="note" style={{ marginTop: 0 }}>把你的銀行帳戶、信用卡、悠遊卡／電子支付都加進來。記帳時選「付款方式」，各帳戶的餘額就會自動扣。</p>
-        <form className="grid2" onSubmit={async e => { e.preventDefault(); e.stopPropagation(); const v = Number(bal) || 0; if (!name.trim()) return; if (await run(() => D.addAccount({ name: name.trim(), type, base: type === 'card' ? -v : v, base_date: D.today, base_ts: new Date().toISOString() }), '已新增帳戶')) { setName(''); setBal('0'); } }}>
+        <form className="grid2" onSubmit={async e => { e.preventDefault(); e.stopPropagation(); const v = Number(bal) || 0; if (!name.trim()) return; if (await run(() => D.addAccount({ name: name.trim(), type, base: type === 'card' ? -v : v, base_date: bd, base_ts: bd === D.today ? new Date().toISOString() : bd + 'T00:00:00+08:00' }), '已新增帳戶')) { setName(''); setBal('0'); } }}>
           <label className="full">名稱<input value={name} onChange={e => setName(e.target.value)} placeholder="國泰世華 薪轉戶" /></label>
           <label>類型<select value={type} onChange={e => setType(e.target.value as any)}><option value="bank">銀行帳戶</option><option value="card">信用卡</option><option value="cash">現金／電子支付</option></select></label>
-          <label>{type === 'card' ? '目前應繳' : '目前餘額'}<input type="number" value={bal} onChange={e => setBal(e.target.value)} /></label>
+          <label>{type === 'card' ? '應繳金額' : '餘額'}<input type="number" value={bal} onChange={e => setBal(e.target.value)} /></label>
+          <label className="full">這是哪一天的金額<input type="date" value={bd} max={D.today} onChange={e => setBd(e.target.value)} /></label>
+          <p className="note full" style={{ marginTop: 0 }}>今天的金額就維持今天。想補記前幾天的帳，就選最早那天、填那天一開始的金額。</p>
           <button className="pri full">新增</button>
         </form>
       </section>
@@ -57,7 +59,8 @@ export default function Accounts() {
           e.preventDefault(); const a = Number(amt); if (!(a > 0) || !from || !to || from === to) return;
           const ta = D.accounts.find(x => x.id === to), fa = D.accounts.find(x => x.id === from);
           const nm = ta?.type === 'card' ? '繳信用卡費' : ta?.type === 'cash' && fa?.type === 'bank' ? 'ATM 提款' : '轉帳';
-          if (await run(() => D.addTx({ date: xd, amount: a, name: nm, kind: 'xfer', source: 'manual', account_id: from, to_account_id: to }), '已記錄' + nm)) setAmt('');
+          const early = [fa, ta].filter(x => x && xd < x.base_date).map(x => x!.name);
+          if (await run(() => D.addTx({ date: xd, amount: a, name: nm, kind: 'xfer', source: 'manual', account_id: from, to_account_id: to }), early.length ? `已記錄，但「${early.join('、')}」是從較晚的日期開始計算，這筆不會改變它的餘額。請按該帳戶的「對帳」把開始日期改早。` : '已記錄' + nm)) setAmt('');
         }}>
           <label>錢從哪裡出去<select value={from} onChange={e => { setFrom(e.target.value); if (e.target.value === to) setTo(''); }}><option value="">選擇帳戶</option>{D.accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
           <label>錢進到哪裡<select value={to} onChange={e => setTo(e.target.value)}><option value="">選擇帳戶</option>{D.accounts.filter(a => a.id !== from).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
@@ -70,11 +73,11 @@ export default function Accounts() {
       <Modal title={'對帳：' + (rec?.name || '')} open={!!rec} onClose={() => setRec(null)}>
         <form className="grid2" onSubmit={async e => {
           e.preventDefault(); const v = Number(recV); const a = rec!;
-          if (await run(() => D.updateAccount(a.id, { base: a.type === 'card' ? -v : v, base_date: recD, base_ts: recD === D.today ? new Date().toISOString() : recD + 'T23:59:59+08:00' }), '已更新餘額')) setRec(null);
+          if (await run(() => D.updateAccount(a.id, { base: a.type === 'card' ? -v : v, base_date: recD, base_ts: recD === D.today ? new Date().toISOString() : recD + 'T00:00:00+08:00' }), '已更新餘額')) setRec(null);
         }}>
-          <label>{rec?.type === 'card' ? '網銀顯示的應繳金額' : '網銀顯示的實際餘額'}<input type="number" value={recV} onChange={e => setRecV(e.target.value)} /></label>
-          <label>餘額日期<input type="date" value={recD} onChange={e => setRecD(e.target.value)} /></label>
-          <p className="note full">這個日期之後的紀錄會再從這個數字加減。</p>
+          <label>{rec?.type === 'card' ? '應繳金額' : '餘額'}<input type="number" value={recV} onChange={e => setRecV(e.target.value)} /></label>
+          <label>從哪一天開始算<input type="date" value={recD} max={D.today} onChange={e => setRecD(e.target.value)} /></label>
+          <p className="note full">選今天：填網銀現在顯示的金額。要補記前幾天的帳：選最早那天，填<b>那天一開始</b>的餘額，之後每筆紀錄都會自動加減。</p>
           <button className="pri full">儲存</button>
         </form>
       </Modal>

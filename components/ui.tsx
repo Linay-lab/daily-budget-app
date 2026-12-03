@@ -29,7 +29,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [t, setT] = useState<Toast | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>();
   const show = useCallback((msg: string, undo?: () => void) => {
-    setT({ msg, undo }); clearTimeout(timer.current); timer.current = setTimeout(() => setT(null), 5000);
+    setT({ msg, undo }); clearTimeout(timer.current); timer.current = setTimeout(() => setT(null), Math.min(12000, 4000 + msg.length * 80));
   }, []);
   return (
     <TC.Provider value={show}>

@@ -36,7 +36,7 @@ export default function Home() {
 
   async function add(e: React.FormEvent) {
     e.preventDefault(); const a = Number(amt); if (!(a > 0)) { amtRef.current?.focus(); return; }
-    const ok = await run(() => D.addTx({ date, amount: a, name: name.trim() || (kind === 'inc' ? '收入' : cat), category: kind === 'inc' ? '收入' : cat, account_id: acct || null, kind, source: 'manual' }), kind === 'inc' ? '已記收入' : `已記 ${num(a)}`);
+    const ok = await run(() => D.addTx({ date, amount: a, name: name.trim() || (kind === 'inc' ? '收入' : cat), category: kind === 'inc' ? '收入' : cat, account_id: acct || null, kind, source: 'manual' }), (() => { const ac = D.accounts.find(x => x.id === acct); return ac && date < ac.base_date ? `已記錄。「${ac.name}」從 ${ac.base_date} 開始計算，這筆不會改變它的餘額，可到帳戶頁「對帳」把開始日期改早。` : kind === 'inc' ? '已記收入' : `已記 ${num(a)}`; })());
     if (ok) { setAmt(''); setName(''); setDate(D.today); setMoreDate(false); }
   }
 
