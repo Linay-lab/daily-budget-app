@@ -42,9 +42,9 @@ export function EditTx({ t, onClose }: { t: Tx | null; onClose: () => void }) {
         <label className="full">項目<input value={f.name} onChange={e => set({ name: e.target.value })} /></label>
         {t.kind !== 'xfer' && <label>分類<select value={f.category || '其他'} onChange={e => set({ category: e.target.value })}>{[...new Set([...cats, f.category || '其他'])].map(c => <option key={c}>{c}</option>)}</select></label>}
         {t.kind === 'xfer'
-          ? <label>從<select value={f.account_id || ''} onChange={e => set({ account_id: e.target.value })}><option value="">未指定</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+          ? <AccountSelect value={f.account_id || ''} onChange={v => set({ account_id: v })} kind="any" label="錢從哪裡出去" />
           : <AccountSelect value={f.account_id || ''} onChange={v => set({ account_id: v })} kind={t.kind === 'inc' ? 'inc' : 'exp'} />}
-        {t.kind === 'xfer' && <label>到<select value={f.to_account_id || ''} onChange={e => set({ to_account_id: e.target.value })}><option value="">未指定</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
+        {t.kind === 'xfer' && <AccountSelect value={f.to_account_id || ''} onChange={v => set({ to_account_id: v })} kind="any" label="錢進到哪裡（領現金選「現金」）" />}
         {t.items && <p className="note full">品項：{t.items}</p>}
         <div className="full row end"><button type="button" onClick={onClose}>取消</button><button className="pri">儲存</button></div>
       </form>

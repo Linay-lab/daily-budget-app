@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Account, accountLedger, balance, nt, num } from '@/lib/logic';
 import { useData } from '@/lib/store';
 import { Modal, useAsync } from './ui';
+import { AccountSelect } from './Pickers';
 
 const TYPE: Record<string, string> = { bank: '銀行', card: '信用卡', cash: '現金／電子支付' };
 
@@ -54,7 +55,7 @@ export default function Accounts() {
         <h2>錢在帳戶之間移動</h2>
         <p className="note" style={{ marginTop: 0 }}>從銀行領現金、繳信用卡費、帳戶互轉時記在這裡。這不是花費，<b>不會算進每日預算</b>，只會更新兩邊的餘額。</p>
         {D.accounts.length < 2 ? <p className="empty">先在上面新增第二個帳戶（例如銀行或信用卡），才能記錄帳戶之間的移動。</p> : <>
-        <div className="row" style={{ marginTop: 10 }}><button className="mini" type="button" onClick={() => { setFrom(pick('bank')); setTo(pick('cash')); }}>ATM 領錢</button><button className="mini" type="button" onClick={() => { setFrom(pick('bank')); setTo(pick('card')); }}>繳信用卡費</button></div>
+        <div className="row" style={{ marginTop: 10 }}><button className="mini" type="button" onClick={async () => { setFrom(pick('bank')); let c = pick('cash'); if (!c) { await run(async () => { c = (await D.addAccount({ name: '現金', type: 'cash', base: 0, base_date: D.today, base_ts: new Date().toISOString() })).id; }, '已建立「現金」帳戶'); } setTo(c); }}>ATM 領錢</button><button className="mini" type="button" onClick={() => { setFrom(pick('bank')); setTo(pick('card')); }}>繳信用卡費</button></div>
         <form className="grid2" onSubmit={async e => {
           e.preventDefault(); const a = Number(amt); if (!(a > 0) || !from || !to || from === to) return;
           const ta = D.accounts.find(x => x.id === to), fa = D.accounts.find(x => x.id === from);
@@ -62,8 +63,8 @@ export default function Accounts() {
           const early = [fa, ta].filter(x => x && xd < x.base_date).map(x => x!.name);
           if (await run(() => D.addTx({ date: xd, amount: a, name: nm, kind: 'xfer', source: 'manual', account_id: from, to_account_id: to }), early.length ? `已記錄，但「${early.join('、')}」是從較晚的日期開始計算，這筆不會改變它的餘額。請按該帳戶的「對帳」把開始日期改早。` : '已記錄' + nm)) setAmt('');
         }}>
-          <label>錢從哪裡出去<select value={from} onChange={e => { setFrom(e.target.value); if (e.target.value === to) setTo(''); }}><option value="">選擇帳戶</option>{D.accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
-          <label>錢進到哪裡<select value={to} onChange={e => setTo(e.target.value)}><option value="">選擇帳戶</option>{D.accounts.filter(a => a.id !== from).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+          <AccountSelect value={from} onChange={v => { setFrom(v); if (v === to) setTo(''); }} kind="any" label="錢從哪裡出去" />
+          <AccountSelect value={to} onChange={setTo} kind="any" label="錢進到哪裡" />
           <label>金額<input type="number" inputMode="numeric" value={amt} onChange={e => setAmt(e.target.value)} /></label>
           <label>日期<input type="date" value={xd} onChange={e => setXd(e.target.value)} /></label>
           <button className="pri full">記錄</button>
