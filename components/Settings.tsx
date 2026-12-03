@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CATS, Recurring, colorFor, num, planMonth, fixedTotal } from '@/lib/logic';
 import { AccountSelect, DayBudgetModal } from './Pickers';
+import { SalaryPlan } from './Salary';
 import { Modal } from './ui';
 import { useData } from '@/lib/store';
 import { sb } from '@/lib/supabase';
@@ -14,6 +15,7 @@ export default function Settings({ email }: { email: string }) {
   const [ym, setYm] = useState(D.today.slice(0, 7));
   const [def, setDef] = useState(String(D.profile?.monthly_budget ?? 20000));
   const [mon, setMon] = useState('');
+  useEffect(() => { setDef(String(D.profile?.monthly_budget ?? 20000)); }, [D.profile?.monthly_budget]);
   useEffect(() => { setMon(D.monthBudgets[ym] != null ? String(D.monthBudgets[ym]) : ''); }, [ym, D.monthBudgets]);
   const plan = useMemo(() => planMonth(ym, D.monthBudget(ym), D.txs, D.overrides, { today: D.today, fixed: fixedTotal(ym, D.txs, D.recurring, D.today) }), [ym, D]);
 
@@ -30,7 +32,12 @@ export default function Settings({ email }: { email: string }) {
   return (
     <div className="stack-l">
       <section className="card">
-        <h2>每月預算</h2>
+        <h2>依薪水自動分配</h2>
+        <SalaryPlan />
+      </section>
+
+      <section className="card">
+        <h2>每月預算（手動調整）</h2>
         <div className="grid2">
           <label>預設每月預算<input type="number" inputMode="numeric" value={def} onChange={e => setDef(e.target.value)} onBlur={() => { const v = Math.max(0, Number(def) || 0); if (v !== D.profile?.monthly_budget) run(() => D.saveProfile({ monthly_budget: v }), '已更新預設預算'); }} /></label>
           <label>{Number(ym.slice(5))} 月預算（空白＝用預設）<input type="number" inputMode="numeric" value={mon} onChange={e => setMon(e.target.value)} onBlur={() => { const v = mon === '' ? null : Math.max(0, Number(mon)); if (v !== (D.monthBudgets[ym] ?? null)) run(() => D.setMonthBudget(ym, v), '已更新本月預算'); }} /></label>

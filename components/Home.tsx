@@ -7,6 +7,7 @@ import { useData } from '@/lib/store';
 import { Modal, Seg, useAsync, useToast } from './ui';
 import { EditTx, TxRow } from './TxList';
 import { AccountSelect, DayBudgetModal } from './Pickers';
+import { SalaryPlan } from './Salary';
 
 export default function Home() {
   const D = useData(); const run = useAsync(); const toast = useToast();
@@ -33,9 +34,8 @@ export default function Home() {
   const [showBar, setShowBar] = useState(false); const [scan, setScan] = useState(false);
   const [edit, setEdit] = useState<Tx | null>(null); const [editDay, setEditDay] = useState<string | null>(null);
   const amtRef = useRef<HTMLInputElement>(null);
-  const isNew = !D.txs.length && !Object.keys(D.monthBudgets).length && D.profile?.monthly_budget === 20000;
+  const isNew = !Object.keys(D.monthBudgets).length && D.profile?.monthly_budget === 20000;
   const [setupDone, setSetupDone] = useState(false);
-  const [mbIn, setMbIn] = useState('');
   useEffect(() => { if (!acct && D.accounts.length) pickDefaults(kind); }, [D.accounts]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setDate(D.today); }, [D.today]);
 
@@ -71,12 +71,12 @@ export default function Home() {
       </section>
 
       {isNew && !setupDone && (
-        <form className="card setup" onSubmit={async e => { e.preventDefault(); e.stopPropagation(); const v = Number(mbIn); if (!(v > 0)) return; if (await run(() => D.saveProfile({ monthly_budget: Math.round(v) }), '預算已設定，每日額度已重新計算')) setSetupDone(true); }}>
-          <h2>先設定你的每月預算</h2>
-          <p className="note" style={{ marginTop: 0 }}>目前用預設的 {num(mb)} 元計算，所以今天是 {num(td.budget)}。輸入你每個月想花的生活費（不含房租等固定支出），每天的額度會自動算好。</p>
-          <div className="row" style={{ marginTop: 10 }}><input className="grow" type="number" inputMode="numeric" min="1" placeholder="例如 15000" value={mbIn} onChange={e => setMbIn(e.target.value)} /><button className="pri">設定</button></div>
+        <section className="card setup">
+          <h2>依薪水幫你分配每日預算</h2>
+          <p className="note" style={{ marginTop: 0 }}>目前用預設的 {num(mb)} 元計算。輸入每月薪水、選要存多少，App 會扣掉存錢和固定支出，算出每天能花多少。</p>
+          <SalaryPlan compact onDone={() => setSetupDone(true)} />
           <button type="button" className="link" onClick={() => setSetupDone(true)}>先不用</button>
-        </form>
+        </section>
       )}
 
       {warns.length > 0 && <div className="warns">{warns.map(w => <div key={w.c} className={'warnrow' + (w.s > w.b ? ' over' : '')}><span className="dot" style={{ background: colorFor(w.c) }} />{w.c}已用 {Math.round(w.s / w.b * 100)}%<span className="muted">{num(w.s)} / {num(w.b)}</span></div>)}</div>}

@@ -237,3 +237,11 @@ input[type=date]::-webkit-calendar-picker-indicator{margin-left:auto}
 .ledger-sum b.inc{color:var(--green)}
 .date-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:12px}
 .date-chips input{width:auto;flex:1;min-width:10em;min-height:38px;padding:6px 10px}
+.salary{display:flex;flex-direction:column;gap:12px}
+.sal-save{display:flex;flex-direction:column;gap:6px}
+.sal-flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(6.5em,1fr));gap:6px}
+.sal-flow div{background:var(--tint);border-radius:12px;padding:8px 10px}
+.sal-flow span{display:block;font-size:12px;color:var(--soft)}
+.sal-flow b{font-size:17px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.sal-flow .res{background:var(--acc-t)}.sal-flow .res b{color:var(--acc-d)}
+.sal-flow .big b{font-size:22px}
