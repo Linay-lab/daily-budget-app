@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { CATS, Recurring, colorFor, num, planMonth, fixedTotal } from '@/lib/logic';
 import { AccountSelect, DayBudgetModal } from './Pickers';
 import { SalaryPlan } from './Salary';
+import { PayslipButton } from './PayslipImport';
 import { Modal } from './ui';
 import { useData } from '@/lib/store';
 import { sb } from '@/lib/supabase';
@@ -33,6 +34,7 @@ export default function Settings({ email }: { email: string }) {
     <div className="stack-l">
       <details className="card fold">
         <summary><span>薪水分配</span><small>每日與分類預算自動算好</small></summary>
+        <PayslipButton className="big-btn" />
         <SalaryPlan />
       </details>
 

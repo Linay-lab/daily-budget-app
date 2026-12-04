@@ -8,6 +8,7 @@ import { Modal, Seg, useAsync, useToast } from './ui';
 import { EditTx, TxRow } from './TxList';
 import { AccountSelect, DayBudgetModal } from './Pickers';
 import { SalaryPlan } from './Salary';
+import { PayslipButton } from './PayslipImport';
 
 export default function Home() {
   const D = useData(); const run = useAsync(); const toast = useToast();
@@ -119,6 +120,7 @@ export default function Home() {
           {moreDate || ![0, 1, 2].some(n => addDays(D.today, -n) === date) ? <input type="date" value={date} max={D.today} onChange={e => setDate(e.target.value)} aria-label="日期" /> : <button type="button" className="chip" onClick={() => setMoreDate(true)}>其他日期</button>}
         </div>
         <button className="pri block">{kind === 'xfer' ? '記錄轉帳' : '加入'}</button>
+        {kind === 'inc' && <div className="row" style={{ marginTop: 8 }}><PayslipButton /></div>}
         {kind === 'xfer' && <p className="note">轉帳只是錢換地方放，不算花費，不會扣每日預算。</p>}
       </form>
 

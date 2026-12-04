@@ -17,7 +17,7 @@ const TEMPLATE: Record<string, number> = { 餐飲: 35, 超商: 5, 日用品: 10,
 /** 依薪水自動分配：薪水 − 存錢 ＝ 這個月的預算；扣掉固定支出後的生活費再依比例分給各分類 */
 const srcYmOf = (ym: string, w: 'this' | 'last') => (w === 'last' ? shiftMonth(ym, -1) : ym);
 
-export function SalaryPlan({ compact, onDone }: { compact?: boolean; onDone?: () => void }) {
+export function SalaryPlan({ compact, onDone, initialSalary }: { compact?: boolean; onDone?: () => void; initialSalary?: number }) {
   const D = useData(); const run = useAsync();
   const ym = D.today.slice(0, 7); const MB = D.monthBudgets;
   const incOf = (m: string) => D.txs.filter(t => t.kind === 'inc' && t.date.startsWith(m)).reduce((s, t) => s + t.amount, 0);
@@ -25,8 +25,8 @@ export function SalaryPlan({ compact, onDone }: { compact?: boolean; onDone?: ()
   const srcYm = payLast === 'last' ? shiftMonth(ym, -1) : ym;
   const srcInc = incOf(srcYm);
   const guess = MB[kSalaryOf(ym)] ?? (srcInc || MB[K_SALARY] || 0);
-  const [salary, setSalary] = useState(guess ? String(guess) : '');
-  useEffect(() => { if (srcInc && MB[kSalaryOf(ym)] == null) setSalary(String(srcInc)); }, [payLast]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [salary, setSalary] = useState(initialSalary ? String(initialSalary) : guess ? String(guess) : '');
+  useEffect(() => { if (!initialSalary && srcInc && MB[kSalaryOf(ym)] == null) setSalary(String(srcInc)); }, [payLast]); // eslint-disable-line react-hooks/exhaustive-deps
   const [useAmt, setUseAmt] = useState(MB[K_SAVE_AMT] != null && MB[K_SAVE_AMT] >= 0);
   const [pct, setPct] = useState(String(MB[K_SAVE_PCT] != null ? MB[K_SAVE_PCT] / 10 : 10));
   const [amt, setAmt] = useState(MB[K_SAVE_AMT] != null && MB[K_SAVE_AMT] >= 0 ? String(MB[K_SAVE_AMT]) : '');
