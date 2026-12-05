@@ -141,6 +141,8 @@ function BarcodeModal({ open, onClose }: { open: boolean; onClose: () => void })
   const D = useData(); const run = useAsync();
   const svg = useRef<SVGSVGElement>(null);
   const [code, setCode] = useState(D.profile?.carrier_code || '');
+  const [qAmt, setQAmt] = useState(''); const [qCat, setQCat] = useState('超商');
+  const [qAcct, setQAcct] = useState(() => { try { const v = localStorage.getItem('budget-last-exp'); if (v && D.accounts.some(a => a.id === v)) return v; } catch { /* */ } return D.accounts.find(a => a.type === 'cash')?.id || ''; });
   const valid = /^\/[0-9A-Z.+\-]{7}$/.test(code);
   useEffect(() => {
     if (open && valid && svg.current) JsBarcode(svg.current, code, { format: 'CODE39', width: 2.2, height: 90, displayValue: true, fontSize: 18, margin: 12, background: '#ffffff', lineColor: '#000000' });
@@ -148,7 +150,20 @@ function BarcodeModal({ open, onClose }: { open: boolean; onClose: () => void })
   return (
     <Modal title="手機條碼載具" open={open} onClose={onClose}>
       {D.profile?.carrier_code && valid ? (
-        <><div className="barcode"><svg ref={svg} /></div><p className="note center">結帳時給店員掃描。條碼只會把發票存進財政部雲端，記帳請用下方「記一筆」或月底匯入。</p></>
+        <>
+          <div className="barcode"><svg ref={svg} /></div>
+          <form className="quick" onSubmit={async e => {
+            e.preventDefault(); e.stopPropagation(); const a = Number(qAmt); if (!(a > 0)) return;
+            const ok = await run(() => D.addTx({ date: D.today, amount: a, name: '載具消費', category: qCat, account_id: qAcct || null, kind: 'exp', source: 'manual' }), `已記 ${a} 元，匯入載具時會自動補上店名`);
+            if (ok) { try { if (qAcct) localStorage.setItem('budget-last-exp', qAcct); } catch { /* */ } setQAmt(''); onClose(); }
+          }}>
+            <p className="note" style={{ marginTop: 0 }}>店員掃完後，輸入結帳金額就記好了。店名和品項會在匯入載具發票時自動補上，不會重複。</p>
+            <div className="amt-in"><span>$</span><input type="number" inputMode="numeric" min="1" placeholder="結帳金額" value={qAmt} onChange={e => setQAmt(e.target.value)} aria-label="結帳金額" /></div>
+            <div className="chips">{D.cats.map(c => <button type="button" key={c} className="chip" aria-pressed={qCat === c} onClick={() => setQCat(c)}>{c}</button>)}</div>
+            <AccountSelect value={qAcct} onChange={setQAcct} />
+            <button className="pri block" disabled={!(Number(qAmt) > 0)}>記一筆</button>
+          </form>
+        </>
       ) : (
         <form onSubmit={e => { e.preventDefault(); if (valid) run(() => D.saveProfile({ carrier_code: code }), '已儲存手機條碼'); }}>
           <label>你的手機條碼（/ 開頭共 8 碼）<input value={code} onChange={e => setCode(e.target.value.toUpperCase())} placeholder="/ABC+123" autoCapitalize="characters" /></label>

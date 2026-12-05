@@ -75,7 +75,7 @@ function ImportCarrier({ open, onClose }: { open: boolean; onClose: () => void }
     const ok = await run(async () => {
       for (const r of sel.filter(r => r.match)) {
         const m = r.match!;
-        await D.updateTx(m.id, { invoice_no: r.invoice_no || null, items: r.items || null, name: m.source === 'auto' || !m.name || m.name === m.category ? r.store : m.name, excluded: m.excluded || r.ruleAct === 'exclude' });
+        await D.updateTx(m.id, { invoice_no: r.invoice_no || null, items: r.items || null, name: m.source === 'auto' || !m.name || m.name === m.category || m.name === '載具消費' ? r.store : m.name, excluded: m.excluded || r.ruleAct === 'exclude' });
       }
       await D.addTxs(fresh.map(r => ({ date: r.date, amount: r.amount, name: r.store, items: r.items.slice(0, 300) || null, category: guessCat(r.store + r.items), account_id: acct || null, kind: 'exp' as const, source: 'carrier' as const, invoice_no: r.invoice_no || null, excluded: r.ruleAct === 'exclude' })));
     }, `新增 ${fresh.length} 筆、配對 ${sel.length - fresh.length} 筆已記過的`);

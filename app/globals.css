@@ -266,3 +266,5 @@ details.fold details{margin-top:12px}
 .slip li{display:grid;grid-template-columns:minmax(0,1fr) 7.5em auto;gap:6px;align-items:center}
 .slip input{min-height:40px;padding:6px 10px}
 .slip-h{font-size:15px;margin:6px 0 0}
+.quick{margin-top:14px;border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:10px}
+.quick .amt-in{margin:0}
