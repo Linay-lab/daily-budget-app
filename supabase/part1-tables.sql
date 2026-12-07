@@ -36,6 +36,7 @@ create table if not exists budget.transactions (
   kind text not null default 'exp' check (kind in ('exp','inc','xfer')),
   source text not null default 'manual' check (source in ('manual','carrier','scan','auto','recurring')),
   invoice_no text,
+  note text,
   excluded boolean not null default false,
   recurring_id uuid,
   created_at timestamptz not null default now()
@@ -83,3 +84,6 @@ create table if not exists budget.recurring (
   active boolean not null default true
 );
 
+
+-- 新增「備註」欄位（舊資料庫補欄位用，重複執行沒關係）
+alter table budget.transactions add column if not exists note text;

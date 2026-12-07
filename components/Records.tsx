@@ -13,7 +13,7 @@ export default function Records() {
   const [ym, setYm] = useState(D.today.slice(0, 7));
   const [q, setQ] = useState(''); const [showX, setShowX] = useState(true);
   const [edit, setEdit] = useState<Tx | null>(null); const [imp, setImp] = useState(false);
-  const list = D.txs.filter(t => t.date.startsWith(ym) && (showX || !t.excluded) && (!q || (t.name + (t.items || '') + (t.category || '')).includes(q)))
+  const list = D.txs.filter(t => t.date.startsWith(ym) && (showX || !t.excluded) && (!q || (t.name + (t.items || '') + (t.category || '') + (t.note || '')).includes(q)))
     .sort((a, b) => b.date.localeCompare(a.date) || (b.created_at || '').localeCompare(a.created_at || ''));
   const groups = useMemo(() => { const g: [string, Tx[]][] = []; for (const t of list) { const last = g[g.length - 1]; if (last && last[0] === t.date) last[1].push(t); else g.push([t.date, [t]]); } return g; }, [list]);
   const total = list.filter(counted).reduce((s, t) => s + t.amount, 0);
@@ -22,7 +22,7 @@ export default function Records() {
     <div className="stack-l">
       <div className="row between wrap"><MonthNav ym={ym} setYm={setYm} /><button className="pri" onClick={() => setImp(true)}>匯入載具發票</button></div>
       <div className="row wrap">
-        <input className="grow" placeholder="搜尋店名、品項、分類" value={q} onChange={e => setQ(e.target.value)} />
+        <input className="grow" placeholder="搜尋店名、品項、分類、備註" value={q} onChange={e => setQ(e.target.value)} />
         <label className="check"><input type="checkbox" checked={showX} onChange={e => setShowX(e.target.checked)} />顯示已排除</label>
       </div>
       <p className="muted">本月計入預算 <b className="ink">{nt(total)}</b> · {list.length} 筆</p>

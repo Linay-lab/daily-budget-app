@@ -24,7 +24,7 @@ export default function Home() {
   const [kind, setKind] = useState<Kind>('exp');
   const [amt, setAmt] = useState(''); const [name, setName] = useState(''); const [cat, setCat] = useState('餐飲');
   const [acct, setAcct] = useState(''); const [date, setDate] = useState(D.today); const [moreDate, setMoreDate] = useState(false);
-  const [toAcct, setToAcct] = useState('');
+  const [toAcct, setToAcct] = useState(''); const [note, setNote] = useState('');
   const accOf = (t: string) => D.accounts.find(a => a.type === t)?.id || '';
   const lastKey = (k: Kind, side = '') => `budget-last-${k}${side}`;
   const remembered = (k: Kind, side = '') => { try { const v = localStorage.getItem(lastKey(k, side)); return v && D.accounts.some(a => a.id === v) ? v : ''; } catch { return ''; } };
@@ -51,11 +51,12 @@ export default function Home() {
       const ta = D.accounts.find(x => x.id === toAcct), fa = D.accounts.find(x => x.id === acct);
       const nm = ta?.type === 'card' ? '繳信用卡費' : ta?.type === 'cash' && fa?.type === 'bank' ? '領現金' : '轉帳';
       row = { date, amount: a, name: name.trim() || nm, kind: 'xfer', source: 'manual', account_id: acct, to_account_id: toAcct };
-    } else row = { date, amount: a, name: name.trim() || (kind === 'inc' ? '收入' : cat), category: kind === 'inc' ? '收入' : cat, account_id: acct || null, kind, source: 'manual' };
+    if (note.trim()) row.note = note.trim();
+    } else row = { date, amount: a, name: name.trim() || (kind === 'inc' ? '收入' : cat), category: kind === 'inc' ? '收入' : cat, account_id: acct || null, kind, source: 'manual', ...(note.trim() ? { note: note.trim() } : {}) };
     const ok = await run(() => D.addTx(row), kind === 'xfer' ? `已記錄${row.name}` : kind === 'inc' ? (acct ? '已記收入' : '已記收入（沒選帳戶，不會加到任何帳戶）') : `已記 ${num(a)}`);
     if (ok) {
       try { if (acct) localStorage.setItem(lastKey(kind), acct); if (kind === 'xfer' && toAcct) localStorage.setItem(lastKey(kind, 'to'), toAcct); } catch { /* */ }
-      setAmt(''); setName(''); setDate(D.today); setMoreDate(false);
+      setAmt(''); setName(''); setNote(''); setDate(D.today); setMoreDate(false);
     }
   }
 
@@ -115,6 +116,7 @@ export default function Home() {
             <AccountSelect value={acct} onChange={setAcct} kind={kind === 'inc' ? 'inc' : 'exp'} />
           </>}
         </div>
+        <label style={{ marginTop: 10 }}>備註（可省略）<input value={note} maxLength={200} placeholder={kind === 'xfer' ? '例如 還朋友錢' : '例如 和同事聚餐、幫媽媽買'} onChange={e => setNote(e.target.value)} /></label>
         <div className="date-chips">
           {[0, 1, 2].map(n => { const d = addDays(D.today, -n); return <button type="button" key={n} className="chip" aria-pressed={date === d && !moreDate} onClick={() => { setDate(d); setMoreDate(false); }}>{['今天', '昨天', '前天'][n]}</button>; })}
           {moreDate || ![0, 1, 2].some(n => addDays(D.today, -n) === date) ? <input type="date" value={date} max={D.today} onChange={e => setDate(e.target.value)} aria-label="日期" /> : <button type="button" className="chip" onClick={() => setMoreDate(true)}>其他日期</button>}

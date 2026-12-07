@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Account, START_DATE, START_TS, accountLedger, balance, nt, num } from '@/lib/logic';
 import { useData } from '@/lib/store';
 import { Modal, Seg, useAsync } from './ui';
@@ -9,6 +9,11 @@ const isStart = (a: Account) => a.base_date <= START_DATE;
 
 export default function Accounts() {
   const D = useData(); const run = useAsync();
+  // 金額預設用米字號隱藏，點眼睛才顯示（記住選擇）
+  const [hide, setHide] = useState(true);
+  useEffect(() => { try { setHide(localStorage.getItem('budget-hide-bal') !== '0'); } catch { /* */ } }, []);
+  const toggleHide = () => { const h = !hide; setHide(h); try { localStorage.setItem('budget-hide-bal', h ? '1' : '0'); } catch { /* */ } };
+  const M = (n: number, f: (n: number) => string = nt) => (hide ? '＊＊＊＊' : f(n));
   const [view, setView] = useState<Account | null>(null);
   const [edit, setEdit] = useState<Account | null>(null); const [eName, setEName] = useState(''); const [eVal, setEVal] = useState(''); const [eMode, setEMode] = useState<'start' | 'now'>('start');
   const [del, setDel] = useState<Account | null>(null);
@@ -21,7 +26,12 @@ export default function Accounts() {
   return (
     <div className="stack-l">
       <section className="card">
-        <h2 className="finding">手上可用 {nt(bank)}{owed > 0 && <>，信用卡待繳 {nt(owed)}</>}</h2>
+        <div className="row between" style={{ alignItems: 'flex-start' }}>
+          <h2 className="finding">手上可用 {M(bank)}{owed > 0 && <>，信用卡待繳 {M(owed)}</>}</h2>
+          <button type="button" className="icon eye-btn" aria-label={hide ? '顯示金額' : '隱藏金額'} aria-pressed={!hide} onClick={toggleHide}>
+            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" strokeWidth="2" /><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" strokeWidth="2" />{hide && <path d="M4 4l16 16" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />}</svg>
+          </button>
+        </div>
         <div className="accs">
           {D.accounts.map(a => {
             const b = balance(a, D.txs); const card = a.type === 'card'; const v = card ? -b : b;
@@ -29,7 +39,7 @@ export default function Accounts() {
               <div key={a.id} className="acc">
                 <div className="row between"><b>{a.name}</b><em className="tag">{TYPE[a.type]}</em></div>
                 <span className="muted small">{card ? '目前應繳' : '目前餘額'}</span>
-                <span className={'acc-v' + ((card && v > 0) || (!card && b < 0) ? ' neg' : '')}>{nt(v)}</span>
+                <span className={'acc-v' + (!hide && ((card && v > 0) || (!card && b < 0)) ? ' neg' : '')}>{M(v)}</span>
                 <div className="row"><button className="mini" onClick={() => setView(a)}>明細</button><button className="mini" onClick={() => openEdit(a)}>修改</button></div>
               </div>
             );
@@ -79,11 +89,12 @@ export default function Accounts() {
           const rows = accountLedger(view, D.txs); const inc = rows.filter(r => r.counted && r.delta > 0).reduce((a, r) => a + r.delta, 0); const out = rows.filter(r => r.counted && r.delta < 0).reduce((a, r) => a - r.delta, 0);
           const card = view.type === 'card'; const b = balance(view, D.txs);
           return (<div className="stack">
+            {hide && <button type="button" className="link" onClick={toggleHide}>顯示金額</button>}
             <div className="ledger-sum">
-              <div><span>{isStart(view) ? '開始金額' : `${view.base_date} 對帳`}</span><b>{num(card ? -view.base : view.base)}</b></div>
-              <div><span>{card ? '還款／退款' : '收入＋轉入'}</span><b className="inc">+{num(inc)}</b></div>
-              <div><span>{card ? '刷卡' : '支出＋轉出'}</span><b>−{num(out)}</b></div>
-              <div><span>{card ? '目前應繳' : '目前餘額'}</span><b>{nt(card ? -b : b)}</b></div>
+              <div><span>{isStart(view) ? '開始金額' : `${view.base_date} 對帳`}</span><b>{M(card ? -view.base : view.base, num)}</b></div>
+              <div><span>{card ? '還款／退款' : '收入＋轉入'}</span><b className="inc">{hide ? '＊＊＊＊' : '+' + num(inc)}</b></div>
+              <div><span>{card ? '刷卡' : '支出＋轉出'}</span><b>{hide ? '＊＊＊＊' : '−' + num(out)}</b></div>
+              <div><span>{card ? '目前應繳' : '目前餘額'}</span><b>{M(card ? -b : b)}</b></div>
             </div>
             {rows.length ? <ul className="txs">{rows.map(r => (
               <li key={r.t.id} className={'tx' + (r.counted ? '' : ' x')}>

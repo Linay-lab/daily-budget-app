@@ -3,7 +3,7 @@
 export type Kind = 'exp' | 'inc' | 'xfer';
 export type Source = 'manual' | 'carrier' | 'scan' | 'auto' | 'recurring';
 export type Tx = {
-  id: string; date: string; amount: number; name: string; items?: string | null;
+  id: string; date: string; amount: number; name: string; items?: string | null; note?: string | null;
   category?: string | null; account_id?: string | null; to_account_id?: string | null;
   kind: Kind; source: Source; invoice_no?: string | null; excluded: boolean;
   recurring_id?: string | null; created_at?: string;

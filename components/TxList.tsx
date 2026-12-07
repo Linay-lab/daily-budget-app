@@ -17,7 +17,7 @@ export function TxRow({ t, onEdit }: { t: Tx; onEdit: (t: Tx) => void }) {
       <span className="dot" style={{ background: t.kind === 'exp' ? colorFor(t.category) : t.kind === 'inc' ? '#8fa392' : '#8e8e93' }} />
       <button className="tx-main" onClick={() => onEdit(t)}>
         <span className="tx-name">{t.name || '(未命名)'}{SRC[t.source] && <em className="tag">{SRC[t.source]}</em>}{t.excluded && <em className="tag warn">已排除</em>}</span>
-        <span className="tx-sub">{sub}{t.items ? ' · ' + t.items.slice(0, 30) : ''}</span>
+        <span className="tx-sub">{sub}{t.items ? ' · ' + t.items.slice(0, 30) : ''}</span>{t.note && <span className="tx-note">備註：{t.note}</span>}
       </button>
       <span className={'amt' + (t.kind === 'inc' ? ' inc' : '')}>{t.kind === 'inc' ? '+' : t.kind === 'xfer' ? '⇄' : ''}{num(t.amount)}</span>
       <span className="tx-act">
@@ -36,10 +36,11 @@ export function EditTx({ t, onClose }: { t: Tx | null; onClose: () => void }) {
   const set = (p: Partial<Tx>) => setF({ ...f, ...p });
   return (
     <Modal title="編輯紀錄" open onClose={onClose}>
-      <form className="grid2" onSubmit={async e => { e.preventDefault(); e.stopPropagation(); if (!(f.amount > 0)) return; if (await run(() => updateTx(t.id, { amount: f.amount, name: f.name, date: f.date, category: f.category, account_id: f.account_id || null, to_account_id: f.to_account_id || null }), '已更新')) onClose(); }}>
+      <form className="grid2" onSubmit={async e => { e.preventDefault(); e.stopPropagation(); if (!(f.amount > 0)) return; if (await run(() => updateTx(t.id, { amount: f.amount, name: f.name, note: (f.note || '').trim() || null, date: f.date, category: f.category, account_id: f.account_id || null, to_account_id: f.to_account_id || null }), '已更新')) onClose(); }}>
         <label>金額<input type="number" inputMode="numeric" value={f.amount} onChange={e => set({ amount: Number(e.target.value) })} /></label>
         <label>日期<input type="date" value={f.date} onChange={e => set({ date: e.target.value })} /></label>
         <label className="full">項目<input value={f.name} onChange={e => set({ name: e.target.value })} /></label>
+        <label className="full">備註<input value={f.note || ''} maxLength={200} placeholder="可省略" onChange={e => set({ note: e.target.value })} /></label>
         {t.kind !== 'xfer' && <label>分類<select value={f.category || '其他'} onChange={e => set({ category: e.target.value })}>{[...new Set([...cats, f.category || '其他'])].map(c => <option key={c}>{c}</option>)}</select></label>}
         {t.kind === 'xfer'
           ? <AccountSelect value={f.account_id || ''} onChange={v => set({ account_id: v })} kind="any" label="錢從哪裡出去" />

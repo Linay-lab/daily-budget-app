@@ -41,6 +41,10 @@ export const useData = () => { const c = useContext(C); if (!c) throw new Error(
 
 function fail(e: { message: string } | null) { if (e) throw new Error(e.message); }
 
+// 資料庫還沒加「備註」欄位時，備註先暫存在品項欄，不會讓記帳失敗
+const noNoteCol = (e: { message: string } | null) => !!e && /note/.test(e.message) && /column|schema cache/i.test(e.message);
+const noteToItems = (t: any) => { if (!t || !('note' in t)) return t; const { note, ...rest } = t; return note ? { ...rest, items: [note, rest.items].filter(Boolean).join('｜') } : rest; };
+
 // 第一次登入的初始化：同一時間只跑一次，避免重複建立（之前的 duplicate key 錯誤）
 let setupOnce: Promise<void> | null = null;
 function firstSetup() {
@@ -125,9 +129,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
     return {
       ...d, loading, error, today, reload,
       monthBudget: ym => d.monthBudgets[ym] ?? d.profile?.monthly_budget ?? 20000,
-      async addTx(t) { const { data, error } = await s().from('transactions').insert(t).select().single(); fail(error); const n = norm(data); setTxs(x => [...x, n]); return n; },
-      async addTxs(list) { if (!list.length) return 0; const { data, error } = await s().from('transactions').insert(list).select(); fail(error); setTxs(x => [...x, ...(data || []).map(norm)]); return data?.length || 0; },
-      async updateTx(id, p) { const { error } = await s().from('transactions').update(p).eq('id', id); fail(error); setTxs(x => x.map(t => t.id === id ? { ...t, ...p } : t)); },
+      async addTx(t) { let { data, error } = await s().from('transactions').insert(t).select().single(); if (noNoteCol(error)) ({ data, error } = await s().from('transactions').insert(noteToItems(t)).select().single()); fail(error); const n = norm(data); setTxs(x => [...x, n]); return n; },
+      async addTxs(list) { if (!list.length) return 0; let { data, error } = await s().from('transactions').insert(list).select(); if (noNoteCol(error)) ({ data, error } = await s().from('transactions').insert(list.map(noteToItems)).select()); fail(error); setTxs(x => [...x, ...(data || []).map(norm)]); return data?.length || 0; },
+      async updateTx(id, p) { let { error } = await s().from('transactions').update(p).eq('id', id); if (noNoteCol(error)) { const q = noteToItems(p); ({ error } = await s().from('transactions').update(q).eq('id', id)); p = q; } fail(error); setTxs(x => x.map(t => t.id === id ? { ...t, ...p } : t)); },
       async deleteTxs(ids) {
         const gone = d.txs.filter(t => ids.includes(t.id));
         // 先記下「這個月跳過這筆固定支出」，否則刪掉後會被自動補回來
