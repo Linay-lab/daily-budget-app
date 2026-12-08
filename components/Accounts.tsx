@@ -17,11 +17,18 @@ export default function Accounts() {
   const [view, setView] = useState<Account | null>(null);
   const [edit, setEdit] = useState<Account | null>(null); const [eName, setEName] = useState(''); const [eVal, setEVal] = useState(''); const [eMode, setEMode] = useState<'start' | 'now'>('start');
   const [del, setDel] = useState<Account | null>(null);
+  const [sorting, setSorting] = useState(false);
+  const [fix, setFix] = useState<Account | null>(null); const [fixVal, setFixVal] = useState(''); const [fixMode, setFixMode] = useState<'spent' | 'adjust'>('spent');
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState(''); const [type, setType] = useState<'bank' | 'card' | 'cash'>('bank'); const [bal, setBal] = useState('');
   const bank = D.accounts.filter(a => a.type !== 'card').reduce((s, a) => s + balance(a, D.txs), 0);
   const owed = D.accounts.filter(a => a.type === 'card').reduce((s, a) => s - balance(a, D.txs), 0);
-  const openEdit = (a: Account) => { setEdit(a); setEName(a.name); setEMode(isStart(a) ? 'start' : 'now'); const card = a.type === 'card'; const v = isStart(a) ? a.base : balance(a, D.txs); setEVal(String(Math.round(card ? -v : v))); };
+  const openEdit = (a: Account) => {
+    setEdit(a); setEName(a.name); setEMode('start'); const card = a.type === 'card';
+    // 舊的「對帳」模式帳戶：換算成等值的起點金額，儲存後目前餘額不變
+    const start = isStart(a) ? a.base : balance(a, D.txs) - accountLedger(a, D.txs).reduce((s, r) => s + r.delta, 0);
+    setEVal(String(Math.round(card ? -start : start)));
+  };
 
   return (
     <div className="stack-l">
@@ -33,19 +40,24 @@ export default function Accounts() {
           </button>
         </div>
         <div className="accs">
-          {D.accounts.map(a => {
+          {D.accounts.map((a, i) => {
             const b = balance(a, D.txs); const card = a.type === 'card'; const v = card ? -b : b;
             return (
               <div key={a.id} className="acc">
                 <div className="row between"><b>{a.name}</b><em className="tag">{TYPE[a.type]}</em></div>
                 <span className="muted small">{card ? '目前應繳' : '目前餘額'}</span>
                 <span className={'acc-v' + (!hide && ((card && v > 0) || (!card && b < 0)) ? ' neg' : '')}>{M(v)}</span>
-                <div className="row"><button className="mini" onClick={() => setView(a)}>明細</button><button className="mini" onClick={() => openEdit(a)}>修改</button></div>
+                {sorting
+                  ? <div className="row"><button className="mini" aria-label="往前" disabled={i === 0} onClick={() => run(() => D.moveAccount(a.id, -1))}>↑ 往前</button><button className="mini" aria-label="往後" disabled={i === D.accounts.length - 1} onClick={() => run(() => D.moveAccount(a.id, 1))}>↓ 往後</button></div>
+                  : <div className="row"><button className="mini" onClick={() => setView(a)}>明細</button><button className="mini" onClick={() => { setFix(a); setFixVal(''); setFixMode(a.type === 'cash' ? 'spent' : 'adjust'); }}>校正餘額</button><button className="mini" onClick={() => openEdit(a)}>修改</button></div>}
               </div>
             );
           })}
         </div>
-        <p className="note">轉帳、領現金、繳卡費請到首頁「記一筆」選「轉帳」。</p>
+        <div className="row between wrap" style={{ marginTop: 10 }}>
+          <p className="note" style={{ margin: 0 }}>{sorting ? '用 ↑↓ 調整順序，記帳選單也會照這個順序。' : '轉帳、領現金、繳卡費請到首頁「記一筆」選「轉帳」。'}</p>
+          {D.accounts.length > 1 && <button type="button" className={sorting ? 'mini pri' : 'mini'} onClick={() => setSorting(!sorting)}>{sorting ? '完成排序' : '排序'}</button>}
+        </div>
       </section>
 
       {!adding ? <button className="big-btn" onClick={() => setAdding(true)}>＋ 新增帳戶</button> : (
@@ -71,12 +83,39 @@ export default function Accounts() {
           if (await run(() => D.updateAccount(a.id, { name: eName.trim() || a.name, ...p }), '已更新')) setEdit(null);
         }}>
           <label>名稱<input value={eName} onChange={e => setEName(e.target.value)} /></label>
-          <Seg value={eMode} onChange={setEMode} options={[['start', '開始記帳時的金額'], ['now', '網銀現在的金額']]} />
-          <label>{eMode === 'start' ? (edit.type === 'card' ? '開始記帳時的應繳' : '開始記帳那天一開始的錢') : (edit.type === 'card' ? '網銀現在顯示的應繳' : '網銀現在顯示的餘額')}
+          <label>{edit.type === 'card' ? '開始記帳時的應繳' : '開始記帳那天一開始的錢'}
             <input type="number" inputMode="numeric" value={eVal} onChange={e => setEVal(e.target.value)} /></label>
-          <p className="note" style={{ marginTop: 0 }}>{eMode === 'start' ? '所有紀錄（包括補記以前的帳）都會從這個金額開始加減。' : '用來和網銀對齊：已經記的帳視為包含在這個金額裡，之後的新紀錄才會加減。'}</p>
+          <p className="note" style={{ marginTop: 0 }}>這是「起點」，所有紀錄都從這裡開始加減。<b>現在手上的錢對不上時，請用「校正餘額」</b>，不要改這裡。</p>
           <div className="row between"><button type="button" className="mini warn" onClick={() => { setDel(edit); setEdit(null); }}>刪除帳戶</button><button className="pri">儲存</button></div>
         </form>}
+      </Modal>
+
+      <Modal title={'校正：' + (fix?.name || '')} open={!!fix} onClose={() => setFix(null)}>
+        {fix && (() => {
+          const card = fix.type === 'card'; const cur = balance(fix, D.txs); const shown = card ? -cur : cur;
+          const actual = fixVal === '' ? null : Number(fixVal); const diff = actual == null ? 0 : (card ? -actual : actual) - cur;
+          return (
+            <form className="stack" onSubmit={async e => {
+              e.preventDefault(); e.stopPropagation(); if (actual == null || !diff) { setFix(null); return; }
+              const out = diff < 0; const amt = Math.abs(diff);
+              const row = out
+                ? { date: D.today, amount: amt, kind: 'exp' as const, source: 'manual' as const, account_id: fix.id, name: fixMode === 'spent' ? '沒記到的花費' : '餘額校正', category: '其他', excluded: fixMode !== 'spent' }
+                : { date: D.today, amount: amt, kind: 'inc' as const, source: 'manual' as const, account_id: fix.id, name: '餘額校正', category: '收入' };
+              if (await run(() => D.addTx(row), `已校正，${fix.name}現在是 ${nt(actual)}`)) setFix(null);
+            }}>
+              <p className="note" style={{ marginTop: 0 }}>App 算出來是 <b>{nt(shown)}</b>。輸入{card ? '實際應繳' : '你現在實際有的錢'}，App 會自動補一筆差額，不會改動以前的紀錄。</p>
+              <label>{card ? '實際應繳' : '實際金額'}<input type="number" inputMode="numeric" value={fixVal} placeholder={String(Math.round(shown))} onChange={e => setFixVal(e.target.value)} autoFocus /></label>
+              {actual != null && diff !== 0 && (
+                <>
+                  <p className="note" style={{ margin: 0 }}>{diff < 0 ? `少了 ${num(-diff)} 元` : `多了 ${num(diff)} 元`}，會記一筆「{diff < 0 ? (fixMode === 'spent' ? '沒記到的花費' : '餘額校正') : '餘額校正'}」。</p>
+                  {diff < 0 && <Seg value={fixMode} onChange={setFixMode} options={[['spent', '是忘了記的花費（算進預算）'], ['adjust', '只調整金額（不算預算）']]} />}
+                </>
+              )}
+              {actual != null && diff === 0 && <p className="note" style={{ margin: 0 }}>金額一樣，不用校正。</p>}
+              <button className="pri block">{actual != null && diff !== 0 ? '校正' : '關閉'}</button>
+            </form>
+          );
+        })()}
       </Modal>
 
       <Modal title="刪除帳戶" open={!!del} onClose={() => setDel(null)}>

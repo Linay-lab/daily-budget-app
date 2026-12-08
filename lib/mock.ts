@@ -53,7 +53,7 @@ class Q {
     if (this.op === 'select') { out = rows.filter(match); for (const [k] of this.ord.slice().reverse()) out.sort((a, b) => String(a[k] ?? '').localeCompare(String(b[k] ?? ''))); if (this.rng) out = out.slice(this.rng[0], this.rng[1] + 1); }
     else if (this.op === 'insert') { const list = (Array.isArray(this.payload) ? this.payload : [this.payload]).map((p: any) => ({ id: uid(), user_id: USER.id, excluded: false, created_at: new Date().toISOString(), base_ts: new Date().toISOString(), base_date: new Date().toISOString().slice(0, 10), ...p })); rows.push(...list); out = list; }
     else if (this.op === 'update') { for (const r of rows) if (match(r)) { Object.assign(r, this.payload); out.push(r); } }
-    else if (this.op === 'upsert') { const p = { user_id: USER.id, ...this.payload }; const keys = PK[this.t] || ['id']; const i = rows.findIndex(r => keys.every(k => r[k] === p[k])); if (i >= 0) rows[i] = { ...rows[i], ...p }; else rows.push(p); out = [p]; }
+    else if (this.op === 'upsert') { const keys = PK[this.t] || ['id']; for (const q of (Array.isArray(this.payload) ? this.payload : [this.payload])) { const p = { user_id: USER.id, ...q }; const i = rows.findIndex(r => keys.every(k => r[k] === p[k])); if (i >= 0) rows[i] = { ...rows[i], ...p }; else rows.push(p); out.push(p); } }
     else if (this.op === 'delete') { db[this.t] = rows.filter(r => !match(r)); }
     if (this.op !== 'select') save(db);
     const data = this.maybe ? out[0] ?? null : out;

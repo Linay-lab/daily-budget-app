@@ -30,6 +30,7 @@ type Ctx = Data & {
   removeCategory: (name: string) => Promise<void>;
   updateAccount: (id: string, p: Partial<Account>) => Promise<void>;
   deleteAccount: (id: string) => Promise<void>;
+  moveAccount: (id: string, dir: -1 | 1) => Promise<void>;
   addRule: (r: Omit<Rule, 'id'>) => Promise<void>;
   deleteRule: (id: string) => Promise<void>;
   addRecurring: (r: Omit<Recurring, 'id'>) => Promise<void>;
@@ -44,6 +45,12 @@ function fail(e: { message: string } | null) { if (e) throw new Error(e.message)
 // 資料庫還沒加「備註」欄位時，備註先暫存在品項欄，不會讓記帳失敗
 const noNoteCol = (e: { message: string } | null) => !!e && /note/.test(e.message) && /column|schema cache/i.test(e.message);
 const noteToItems = (t: any) => { if (!t || !('note' in t)) return t; const { note, ...rest } = t; return note ? { ...rest, items: [note, rest.items].filter(Boolean).join('｜') } : rest; };
+
+// 帳戶排序：順序存在 month_budgets 的 cfg:ord:<帳戶 id>，沒設定的照建立時間排在後面
+const ordKey = (id: string) => `cfg:ord:${id}`;
+function sortAccounts(list: Account[], mb: Record<string, number>) {
+  return list.map((a, i) => ({ a, o: mb[ordKey(a.id)] ?? 1000 + i })).sort((x, y) => x.o - y.o).map(x => x.a);
+}
 
 // 第一次登入的初始化：同一時間只跑一次，避免重複建立（之前的 duplicate key 錯誤）
 let setupOnce: Promise<void> | null = null;
@@ -93,7 +100,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       if (old.length) { await s.from('accounts').update({ name: '現金' }).in('id', old.map((x: any) => x.id)); a = await s.from('accounts').select('*').order('created_at'); fail(a.error); }
       const map = (rows: any[], k: string) => Object.fromEntries((rows || []).map(x => [x[k], Number(x.amount)]));
       setD({
-        profile: p.data as Profile, accounts: (a.data as Account[]).map(x => ({ ...x, base: Number(x.base) })), txs,
+        profile: p.data as Profile, accounts: sortAccounts((a.data as Account[]).map(x => ({ ...x, base: Number(x.base) })), map(mb.data!, 'month')), txs,
         rules: r.data as Rule[], recurring: (rc.data as Recurring[]).map(x => ({ ...x, amount: Number(x.amount) })),
         monthBudgets: map(mb.data!, 'month'), overrides: map(ov.data!, 'date'), catBudgets: map(cb.data!, 'category'),
       });
@@ -168,6 +175,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
       async addCategory(name) { if ((CATS as readonly string[]).includes(name) || d.catBudgets[name] != null) return; fail((await s().from('category_budgets').upsert({ category: name, amount: 0, user_id: d.profile!.id })).error); setD(x => ({ ...x, catBudgets: { ...x.catBudgets, [name]: 0 } })); },
       async removeCategory(name) { fail((await s().from('category_budgets').delete().eq('category', name)).error); setD(x => { const m = { ...x.catBudgets }; delete m[name]; return { ...x, catBudgets: m }; }); },
       async updateAccount(id, p) { fail((await s().from('accounts').update(p).eq('id', id)).error); setD(x => ({ ...x, accounts: x.accounts.map(a => a.id === id ? { ...a, ...p } : a) })); },
+      async moveAccount(id, dir) {
+        const list = [...d.accounts]; const i = list.findIndex(a => a.id === id); const j = i + dir;
+        if (i < 0 || j < 0 || j >= list.length) return;
+        [list[i], list[j]] = [list[j], list[i]];
+        const rows = list.map((a, k) => ({ month: ordKey(a.id), amount: k, user_id: d.profile!.id }));
+        setD(x => ({ ...x, accounts: list, monthBudgets: { ...x.monthBudgets, ...Object.fromEntries(rows.map(r => [r.month, r.amount])) } }));
+        fail((await s().from('month_budgets').upsert(rows)).error);
+      },
       async deleteAccount(id) { fail((await s().from('accounts').delete().eq('id', id)).error); await reload(); },
       async addRule(r) { const { data, error } = await s().from('rules').insert(r).select().single(); fail(error); setD(x => ({ ...x, rules: [...x.rules, data] })); },
       async deleteRule(id) { fail((await s().from('rules').delete().eq('id', id)).error); setD(x => ({ ...x, rules: x.rules.filter(r => r.id !== id) })); },
