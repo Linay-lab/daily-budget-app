@@ -304,3 +304,7 @@ details.fold details{margin-top:12px}
 .sort-list li.dragging{box-shadow:0 10px 24px rgba(60,40,20,.18);border-color:var(--acc);position:relative;z-index:2}
 .sort-list .handle{width:44px;height:44px;display:grid;place-items:center;font-size:24px;color:var(--soft);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;border-radius:10px}
 .sort-list .handle:active{cursor:grabbing;background:var(--tint)}
+.month-amt{display:flex;flex-direction:column;gap:6px;border:1px dashed var(--line);border-radius:12px;padding:10px}
+.month-amt input{min-height:40px}
+.month-amt .row input[type=month]{flex:1.3}
+.month-amt .row input[type=number]{flex:1}

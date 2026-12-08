@@ -37,7 +37,7 @@ export function SalaryPlan({ compact, onDone, initialSalary }: { compact?: boole
   const sal = Math.max(0, Number(salary) || 0);
   const pctN = Math.min(100, Math.max(0, Number(pct) || 0));
   const saving = useAmt ? Math.max(0, Number(amt) || 0) : Math.round((sal * pctN) / 100);
-  const fixed = fixedTotal(ym, D.txs, D.recurring, D.today);
+  const fixed = fixedTotal(ym, D.txs, D.recurring, D.today, D.monthBudgets);
   const monthBudget = Math.max(0, sal - saving);
   const living = Math.max(0, monthBudget - fixed);
   const daily = useMemo(() => planMonth(ym, monthBudget, D.txs, D.overrides, { today: D.today, fixed }).find(p => p.date === D.today)?.budget ?? 0, [ym, monthBudget, D.txs, D.overrides, D.today, fixed]);

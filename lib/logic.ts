@@ -66,10 +66,10 @@ export function planMonth(ym: string, monthBudget: number, txs: Tx[], overrides:
 }
 
 /** 某月的固定支出總額：已入帳的 + 本月還沒入帳但啟用中的 */
-export function fixedTotal(ym: string, txs: Tx[], recurring: Recurring[], today: string): number {
+export function fixedTotal(ym: string, txs: Tx[], recurring: Recurring[], today: string, mb: Record<string, number> = {}): number {
   let sum = 0;
   for (const t of txs) if (t.date.startsWith(ym) && t.source === 'recurring' && counted(t)) sum += Number(t.amount);
-  if (ym >= today.slice(0, 7)) for (const r of recurring) if (r.active && !txs.some(t => t.recurring_id === r.id && t.date.startsWith(ym))) sum += Number(r.amount);
+  if (ym >= today.slice(0, 7)) for (const r of recurring) if (r.active && !txs.some(t => t.recurring_id === r.id && t.date.startsWith(ym))) sum += Number(mb[`cfg:ramt:${r.id}:${ym}`] ?? r.amount);
   return sum;
 }
 

@@ -18,13 +18,13 @@ export default function Settings({ email }: { email: string }) {
   const [mon, setMon] = useState('');
   useEffect(() => { setDef(String(D.profile?.monthly_budget ?? 20000)); }, [D.profile?.monthly_budget]);
   useEffect(() => { setMon(D.monthBudgets[ym] != null ? String(D.monthBudgets[ym]) : ''); }, [ym, D.monthBudgets]);
-  const plan = useMemo(() => planMonth(ym, D.monthBudget(ym), D.txs, D.overrides, { today: D.today, fixed: fixedTotal(ym, D.txs, D.recurring, D.today) }), [ym, D]);
+  const plan = useMemo(() => planMonth(ym, D.monthBudget(ym), D.txs, D.overrides, { today: D.today, fixed: fixedTotal(ym, D.txs, D.recurring, D.today, D.monthBudgets) }), [ym, D]);
 
   const [rk, setRk] = useState(''); const [ra, setRa] = useState<'exclude' | 'delete'>('exclude');
   const [fn, setFn] = useState(''); const [fa, setFa] = useState(''); const [fd, setFd] = useState('5'); const [fc, setFc] = useState('居家'); const [facc, setFacc] = useState('');
   const [code, setCode] = useState(D.profile?.carrier_code || '');
   const [npw, setNpw] = useState('');
-  const [newCat, setNewCat] = useState(''); const [editDay, setEditDay] = useState<string | null>(null); const [editRec, setEditRec] = useState<Recurring | null>(null);
+  const [newCat, setNewCat] = useState(''); const [editDay, setEditDay] = useState<string | null>(null); const [editRec, setEditRec] = useState<Recurring | null>(null); const [raMonth, setRaMonth] = useState(D.today.slice(0, 7)); const [raAmt, setRaAmt] = useState('');
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const endpoint = origin + '/api/ingest';
   const token = D.profile?.ingest_token || '';
@@ -44,7 +44,7 @@ export default function Settings({ email }: { email: string }) {
         <ul className="plain">
           {D.recurring.map(r => (
             <li key={r.id} className="row between">
-              <span><b>{r.name}</b> <span className="muted">每月 {r.day_of_month} 日 · {r.category} · {D.accounts.find(a => a.id === r.account_id)?.name || '未指定付款'}</span></span>
+              <span><b>{r.name}</b>{D.monthBudgets[`cfg:rvar:${r.id}`] ? <em className="tag">金額不固定</em> : null} <span className="muted">每月 {r.day_of_month} 日 · {r.category} · {D.accounts.find(a => a.id === r.account_id)?.name || '未指定付款'}</span></span>
               <span className="row"><b>{num(r.amount)}</b>
                 <button className="mini" onClick={() => setEditRec({ ...r })}>編輯</button>
                 <button className="mini" onClick={() => run(() => D.updateRecurring(r.id, { active: !r.active }))}>{r.active ? '暫停' : '啟用'}</button>
@@ -172,7 +172,25 @@ export default function Settings({ email }: { email: string }) {
           <label>每月幾號<input type="number" min="1" max="31" value={editRec.day_of_month} onChange={e => setEditRec({ ...editRec, day_of_month: Number(e.target.value) })} /></label>
           <label>分類<select value={editRec.category} onChange={e => setEditRec({ ...editRec, category: e.target.value })}>{[...new Set([...D.cats, editRec.category])].map(c => <option key={c}>{c}</option>)}</select></label>
           <div className="full"><AccountSelect value={editRec.account_id || ''} onChange={v => setEditRec({ ...editRec, account_id: v })} /></div>
-          <p className="note full">修改從下一次入帳開始生效，已經入帳的紀錄可到「明細」修改。</p>
+          <label className="check full"><input type="checkbox" checked={!!D.monthBudgets[`cfg:rvar:${editRec.id}`]} onChange={e => run(() => D.setMonthBudget(`cfg:rvar:${editRec.id}`, e.target.checked ? 1 : null), e.target.checked ? '入帳後會在首頁提醒你確認金額' : '已改回固定金額')} />金額每月不固定（入帳後在首頁提醒我確認）</label>
+          <div className="full month-amt">
+            <span className="muted small">只改某個月的金額（例如 12 月保險不一樣）</span>
+            <div className="row">
+              <input type="month" value={raMonth} onChange={e => setRaMonth(e.target.value)} aria-label="月份" />
+              <input type="number" inputMode="numeric" placeholder="金額" value={raAmt} onChange={e => setRaAmt(e.target.value)} aria-label="這個月的金額" />
+              <button type="button" onClick={() => run(async () => {
+                const v = Number(raAmt); if (!raMonth || !(v > 0)) throw new Error('請填月份和金額');
+                await D.setMonthBudget(`cfg:ramt:${editRec.id}:${raMonth}`, Math.round(v));
+                const posted = D.txs.find(t => t.recurring_id === editRec.id && t.date.startsWith(raMonth));
+                if (posted) await D.updateTx(posted.id, { amount: Math.round(v) });
+                setRaAmt('');
+              }, `${Number(raMonth.slice(5))} 月改為 ${raAmt} 元`)}>設定</button>
+            </div>
+            {Object.entries(D.monthBudgets).filter(([k]) => k.startsWith(`cfg:ramt:${editRec.id}:`)).map(([k, v]) => { const m = k.split(':').pop()!; return (
+              <div key={k} className="row between small"><span>{m.replace('-', ' 年 ')} 月：{v.toLocaleString()} 元</span><button type="button" className="mini warn" onClick={() => run(() => D.setMonthBudget(k, null), '已移除')}>移除</button></div>
+            ); })}
+          </div>
+          <p className="note full">上方金額是「平常每月」的金額，從下一次入帳開始生效；已經入帳的紀錄可到「消費明細」修改。</p>
           <button className="pri full">儲存</button>
         </form>}
       </Modal>

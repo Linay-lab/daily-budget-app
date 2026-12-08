@@ -13,11 +13,11 @@ import { CarrierScreen } from './Carrier';
 export default function Home() {
   const D = useData(); const run = useAsync(); const toast = useToast();
   const ym = D.today.slice(0, 7);
-  const plan = useMemo(() => planMonth(ym, D.monthBudget(ym), D.txs, D.overrides, { today: D.today, fixed: fixedTotal(ym, D.txs, D.recurring, D.today) }), [ym, D]);
+  const plan = useMemo(() => planMonth(ym, D.monthBudget(ym), D.txs, D.overrides, { today: D.today, fixed: fixedTotal(ym, D.txs, D.recurring, D.today, D.monthBudgets) }), [ym, D]);
   const td = plan.find(p => p.date === D.today)!;
   const left = td.budget - td.spent;
   const mSpent = plan.reduce((s, p) => s + p.spent, 0);
-  const mb = D.monthBudget(ym); const fx = fixedTotal(ym, D.txs, D.recurring, D.today);
+  const mb = D.monthBudget(ym); const fx = fixedTotal(ym, D.txs, D.recurring, D.today, D.monthBudgets);
   const cats = categoryTotals(ym, D.txs);
   const warns = Object.entries(D.catBudgets).map(([c, b]) => ({ c, b, s: cats[c] || 0 })).filter(x => x.b > 0 && x.s / x.b >= 0.8).sort((a, b) => b.s / b.b - a.s / a.b);
 
@@ -89,6 +89,17 @@ export default function Home() {
           <button type="button" className="link" onClick={() => setSetupDone(true)}>先沿用上個月</button>
         </section>
       )}
+
+      {(() => {
+        const pend = D.txs.filter(t => t.recurring_id && t.date.startsWith(ym) && D.monthBudgets[`cfg:rvar:${t.recurring_id}`] && D.monthBudgets[`cfg:rok:${t.id}`] == null);
+        return pend.length > 0 && (
+          <section className="card setup">
+            <h2>確認這個月的固定支出金額</h2>
+            <p className="note" style={{ marginTop: 0 }}>這些每月金額不固定，先用平常的金額記了，請改成實際金額。</p>
+            <ul className="plain">{pend.map(t => <PendRow key={t.id} t={t} />)}</ul>
+          </section>
+        );
+      })()}
 
       {mb === 0 && <button type="button" className="warnrow over" style={{ border: 0, textAlign: 'left' }} onClick={() => { location.hash = 'settings'; }}>本月預算目前是 0，所以今天的額度也是 0。點這裡去設定。</button>}
 
@@ -176,5 +187,17 @@ function ScanModal({ open, onClose, acct }: { open: boolean; onClose: () => void
         </form>
       )}
     </Modal>
+  );
+}
+
+function PendRow({ t }: { t: Tx }) {
+  const D = useData(); const run = useAsync();
+  const [v, setV] = useState(String(t.amount));
+  return (
+    <li className="row between wrap">
+      <span><b>{t.name}</b> <span className="muted small">{t.date.slice(5).replace('-', '/')}</span></span>
+      <span className="row"><input type="number" inputMode="numeric" value={v} onChange={e => setV(e.target.value)} style={{ width: '7.5em', minHeight: 38 }} aria-label={t.name + ' 實際金額'} />
+        <button className="mini pri" onClick={() => run(async () => { const n = Number(v); if (!(n > 0)) throw new Error('請輸入金額'); if (n !== t.amount) await D.updateTx(t.id, { amount: n }); await D.setMonthBudget(`cfg:rok:${t.id}`, 1); }, '已確認')}>確認</button></span>
+    </li>
   );
 }

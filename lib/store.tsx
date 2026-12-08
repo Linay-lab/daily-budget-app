@@ -133,7 +133,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     posting.current = true;
     (async () => {
       for (const { r, date } of due) {
-        await sb().from('transactions').insert({ date, amount: r.amount, name: r.name, category: r.category, account_id: r.account_id, kind: 'exp', source: 'recurring', recurring_id: r.id });
+        await sb().from('transactions').insert({ date, amount: d.monthBudgets[`cfg:ramt:${r.id}:${date.slice(0, 7)}`] ?? r.amount, name: r.name, category: r.category, account_id: r.account_id, kind: 'exp', source: 'recurring', recurring_id: r.id });
       }
       await reload(); posting.current = false;
     })();

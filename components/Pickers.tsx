@@ -57,7 +57,7 @@ export function DayBudgetModal({ date, onClose }: { date: string | null; onClose
   if (!date) return null;
   const ym = date.slice(0, 7);
   const withoutOv = { ...D.overrides }; delete withoutOv[date];
-  const auto = planMonth(ym, D.monthBudget(ym), D.txs, withoutOv, { today: D.today, fixed: fixedTotal(ym, D.txs, D.recurring, D.today) }).find(p => p.date === date)?.budget ?? 0;
+  const auto = planMonth(ym, D.monthBudget(ym), D.txs, withoutOv, { today: D.today, fixed: fixedTotal(ym, D.txs, D.recurring, D.today, D.monthBudgets) }).find(p => p.date === date)?.budget ?? 0;
   const manual = D.overrides[date] != null;
   const [, m, d] = date.split('-');
   return (
