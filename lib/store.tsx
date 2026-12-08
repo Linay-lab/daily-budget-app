@@ -1,7 +1,7 @@
 'use client';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, ReactNode } from 'react';
 import { sb } from './supabase';
-import { Account, CATS, Recurring, Rule, Tx, dueRecurring, ymd } from './logic';
+import { Account, CATS, Recurring, Rule, START_DATE, START_TS, Tx, accountLedger, balance, dueRecurring, ymd } from './logic';
 
 export type Profile = { id: string; monthly_budget: number; carrier_code: string | null; ingest_token: string };
 type Data = {
@@ -31,6 +31,7 @@ type Ctx = Data & {
   updateAccount: (id: string, p: Partial<Account>) => Promise<void>;
   deleteAccount: (id: string) => Promise<void>;
   moveAccount: (id: string, dir: -1 | 1) => Promise<void>;
+  setAccountOrder: (ids: string[]) => Promise<void>;
   addRule: (r: Omit<Rule, 'id'>) => Promise<void>;
   deleteRule: (id: string) => Promise<void>;
   addRecurring: (r: Omit<Recurring, 'id'>) => Promise<void>;
@@ -98,6 +99,15 @@ export function DataProvider({ children }: { children: ReactNode }) {
       // 舊名稱「錢包現金」改成「現金」
       const old = (a.data || []).filter((x: any) => x.name === '錢包現金' && x.type === 'cash');
       if (old.length) { await s.from('accounts').update({ name: '現金' }).in('id', old.map((x: any) => x.id)); a = await s.from('accounts').select('*').order('created_at'); fail(a.error); }
+      // 舊的「對帳」模式帳戶：換算成等值的起點金額，讓所有紀錄都算進餘額（目前餘額不變，紀錄不動）
+      const legacy = (a.data || []).map((x: any) => ({ ...x, base: Number(x.base) }) as Account).filter(x => x.base_date > START_DATE);
+      if (legacy.length) {
+        for (const x of legacy) {
+          const start = balance(x, txs) - accountLedger(x, txs).reduce((sum, r) => sum + r.delta, 0);
+          await s.from('accounts').update({ base: Math.round(start * 100) / 100, base_date: START_DATE, base_ts: START_TS }).eq('id', x.id);
+        }
+        a = await s.from('accounts').select('*').order('created_at'); fail(a.error);
+      }
       const map = (rows: any[], k: string) => Object.fromEntries((rows || []).map(x => [x[k], Number(x.amount)]));
       setD({
         profile: p.data as Profile, accounts: sortAccounts((a.data as Account[]).map(x => ({ ...x, base: Number(x.base) })), map(mb.data!, 'month')), txs,
@@ -175,6 +185,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
       async addCategory(name) { if ((CATS as readonly string[]).includes(name) || d.catBudgets[name] != null) return; fail((await s().from('category_budgets').upsert({ category: name, amount: 0, user_id: d.profile!.id })).error); setD(x => ({ ...x, catBudgets: { ...x.catBudgets, [name]: 0 } })); },
       async removeCategory(name) { fail((await s().from('category_budgets').delete().eq('category', name)).error); setD(x => { const m = { ...x.catBudgets }; delete m[name]; return { ...x, catBudgets: m }; }); },
       async updateAccount(id, p) { fail((await s().from('accounts').update(p).eq('id', id)).error); setD(x => ({ ...x, accounts: x.accounts.map(a => a.id === id ? { ...a, ...p } : a) })); },
+      async setAccountOrder(ids) {
+        const list = ids.map(id => d.accounts.find(a => a.id === id)!).filter(Boolean);
+        const rows = list.map((a, k) => ({ month: ordKey(a.id), amount: k, user_id: d.profile!.id }));
+        setD(x => ({ ...x, accounts: list, monthBudgets: { ...x.monthBudgets, ...Object.fromEntries(rows.map(r => [r.month, r.amount])) } }));
+        fail((await s().from('month_budgets').upsert(rows)).error);
+      },
       async moveAccount(id, dir) {
         const list = [...d.accounts]; const i = list.findIndex(a => a.id === id); const j = i + dir;
         if (i < 0 || j < 0 || j >= list.length) return;

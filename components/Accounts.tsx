@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Account, START_DATE, START_TS, accountLedger, balance, nt, num } from '@/lib/logic';
 import { useData } from '@/lib/store';
 import { Modal, Seg, useAsync } from './ui';
@@ -39,7 +39,7 @@ export default function Accounts() {
             <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" strokeWidth="2" /><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" strokeWidth="2" />{hide && <path d="M4 4l16 16" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />}</svg>
           </button>
         </div>
-        <div className="accs">
+        {sorting ? <SortList /> : <div className="accs">
           {D.accounts.map((a, i) => {
             const b = balance(a, D.txs); const card = a.type === 'card'; const v = card ? -b : b;
             return (
@@ -53,9 +53,9 @@ export default function Accounts() {
               </div>
             );
           })}
-        </div>
+        </div>}
         <div className="row between wrap" style={{ marginTop: 10 }}>
-          <p className="note" style={{ margin: 0 }}>{sorting ? '用 ↑↓ 調整順序，記帳選單也會照這個順序。' : '轉帳、領現金、繳卡費請到首頁「記一筆」選「轉帳」。'}</p>
+          <p className="note" style={{ margin: 0 }}>{sorting ? '按住右邊的 ≡ 上下拖曳調整順序，記帳選單也會照這個順序。' : '轉帳、領現金、繳卡費請到首頁「記一筆」選「轉帳」。'}</p>
           {D.accounts.length > 1 && <button type="button" className={sorting ? 'mini pri' : 'mini'} onClick={() => setSorting(!sorting)}>{sorting ? '完成排序' : '排序'}</button>}
         </div>
       </section>
@@ -145,5 +145,37 @@ export default function Accounts() {
         })()}
       </Modal>
     </div>
+  );
+}
+
+/** 拖曳排序：按住 ≡ 上下拖，放開就儲存 */
+function SortList() {
+  const D = useData(); const run = useAsync();
+  const [ids, setIds] = useState(D.accounts.map(a => a.id));
+  const [dragId, setDragId] = useState<string | null>(null);
+  const refs = useRef<Record<string, HTMLLIElement | null>>({});
+  useEffect(() => { if (!dragId) setIds(D.accounts.map(a => a.id)); }, [D.accounts]); // eslint-disable-line react-hooks/exhaustive-deps
+  const onMove = (y: number) => {
+    if (!dragId) return;
+    const others = ids.filter(id => id !== dragId);
+    let idx = others.length;
+    for (let k = 0; k < others.length; k++) { const r = refs.current[others[k]]?.getBoundingClientRect(); if (r && y < r.top + r.height / 2) { idx = k; break; } }
+    const next = [...others.slice(0, idx), dragId, ...others.slice(idx)];
+    if (next.join() !== ids.join()) setIds(next);
+  };
+  const end = () => { if (!dragId) return; setDragId(null); if (ids.join() !== D.accounts.map(a => a.id).join()) run(() => D.setAccountOrder(ids), '已更新順序'); };
+  const TYPE: Record<string, string> = { bank: '銀行', card: '信用卡', cash: '現金／電子支付' };
+  return (
+    <ul className="sort-list">
+      {ids.map(id => { const a = D.accounts.find(x => x.id === id); if (!a) return null; return (
+        <li key={id} ref={el => { refs.current[id] = el; }} className={dragId === id ? 'dragging' : ''}>
+          <span className="grow"><b>{a.name}</b> <em className="tag">{TYPE[a.type]}</em></span>
+          <span className="handle" aria-label={'拖曳 ' + a.name} role="button" tabIndex={0}
+            onPointerDown={e => { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); setDragId(id); }}
+            onPointerMove={e => onMove(e.clientY)} onPointerUp={end} onPointerCancel={end}
+            onKeyDown={e => { const i = ids.indexOf(id); const j = e.key === 'ArrowUp' ? i - 1 : e.key === 'ArrowDown' ? i + 1 : -1; if (j < 0 || j >= ids.length) return; e.preventDefault(); const n = [...ids]; [n[i], n[j]] = [n[j], n[i]]; setIds(n); run(() => D.setAccountOrder(n)); }}>≡</span>
+        </li>
+      ); })}
+    </ul>
   );
 }
