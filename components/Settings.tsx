@@ -168,8 +168,8 @@ export default function Settings({ email }: { email: string }) {
       <Modal title="編輯固定支出" open={!!editRec} onClose={() => setEditRec(null)}>
         {editRec && <form className="grid2" onSubmit={async e => { e.preventDefault(); e.stopPropagation(); const r = editRec; if (!r.name.trim() || !(Number(r.amount) > 0)) return; if (await run(() => D.updateRecurring(r.id, { name: r.name.trim(), amount: Number(r.amount), day_of_month: Math.min(31, Math.max(1, Number(r.day_of_month) || 1)), category: r.category, account_id: r.account_id || null }), '已更新固定支出')) setEditRec(null); }}>
           <label>名稱<input value={editRec.name} onChange={e => setEditRec({ ...editRec, name: e.target.value })} /></label>
-          <label>金額<input type="number" inputMode="numeric" value={editRec.amount} onChange={e => setEditRec({ ...editRec, amount: Number(e.target.value) })} /></label>
-          <label>每月幾號<input type="number" min="1" max="31" value={editRec.day_of_month} onChange={e => setEditRec({ ...editRec, day_of_month: Number(e.target.value) })} /></label>
+          <label>金額<input type="number" inputMode="numeric" value={(editRec as any).amount} onChange={e => setEditRec({ ...editRec, amount: e.target.value as any })} /></label>
+          <label>每月幾號<input type="number" min="1" max="31" value={(editRec as any).day_of_month} onChange={e => setEditRec({ ...editRec, day_of_month: e.target.value as any })} /></label>
           <label>分類<select value={editRec.category} onChange={e => setEditRec({ ...editRec, category: e.target.value })}>{[...new Set([...D.cats, editRec.category])].map(c => <option key={c}>{c}</option>)}</select></label>
           <div className="full"><AccountSelect value={editRec.account_id || ''} onChange={v => setEditRec({ ...editRec, account_id: v })} /></div>
           <label className="check full"><input type="checkbox" checked={!!D.monthBudgets[`cfg:rvar:${editRec.id}`]} onChange={e => run(() => D.setMonthBudget(`cfg:rvar:${editRec.id}`, e.target.checked ? 1 : null), e.target.checked ? '入帳後會在首頁提醒你確認金額' : '已改回固定金額')} />金額每月不固定（入帳後在首頁提醒我確認）</label>

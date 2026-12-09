@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import jsQR from 'jsqr';
-import { START_DATE, START_TS, addDays, colorFor, Kind, Tx, categoryTotals, guessCat, nt, num, parseInvoiceQr, planMonth, fixedTotal, QrInvoice } from '@/lib/logic';
+import { START_DATE, START_TS, addDays, shiftMonth, colorFor, Kind, Tx, categoryTotals, guessCat, nt, num, parseInvoiceQr, planMonth, fixedTotal, QrInvoice } from '@/lib/logic';
 import { useData } from '@/lib/store';
 import { Modal, Seg, useAsync, useToast } from './ui';
 import { EditTx, TxRow } from './TxList';
@@ -25,6 +25,7 @@ export default function Home() {
   const [amt, setAmt] = useState(''); const [name, setName] = useState(''); const [cat, setCat] = useState('餐飲');
   const [acct, setAcct] = useState(''); const [date, setDate] = useState(D.today); const [moreDate, setMoreDate] = useState(false);
   const [toAcct, setToAcct] = useState(''); const [note, setNote] = useState('');
+  const [recId, setRecId] = useState(''); const [recYm, setRecYm] = useState(ym);
   const accOf = (t: string) => D.accounts.find(a => a.type === t)?.id || '';
   const lastKey = (k: Kind, side = '') => `budget-last-${k}${side}`;
   const remembered = (k: Kind, side = '') => { try { const v = localStorage.getItem(lastKey(k, side)); return v && D.accounts.some(a => a.id === v) ? v : ''; } catch { return ''; } };
@@ -53,10 +54,12 @@ export default function Home() {
       row = { date, amount: a, name: name.trim() || nm, kind: 'xfer', source: 'manual', account_id: acct, to_account_id: toAcct };
     if (note.trim()) row.note = note.trim();
     } else row = { date, amount: a, name: name.trim() || (kind === 'inc' ? '收入' : cat), category: kind === 'inc' ? '收入' : cat, account_id: acct || null, kind, source: 'manual', ...(note.trim() ? { note: note.trim() } : {}) };
-    const ok = await run(() => D.addTx(row), kind === 'xfer' ? `已記錄${row.name}` : kind === 'inc' ? (acct ? '已記收入' : '已記收入（沒選帳戶，不會加到任何帳戶）') : `已記 ${num(a)}`);
+    const rec = kind === 'exp' && recId ? D.recurring.find(r => r.id === recId) : undefined;
+    if (rec) { row.recurring_id = rec.id; row.source = 'recurring'; if (recYm !== date.slice(0, 7)) row.note = [row.note, `${Number(recYm.slice(5))} 月的${rec.name}（提早繳）`].filter(Boolean).join('；'); }
+    const ok = await run(async () => { if (rec && recYm !== date.slice(0, 7)) await D.setMonthBudget(`cfg:skip:${rec.id}:${recYm}`, 1); await D.addTx(row); }, kind === 'xfer' ? `已記錄${row.name}` : kind === 'inc' ? (acct ? '已記收入' : '已記收入（沒選帳戶，不會加到任何帳戶）') : `已記 ${num(a)}`);
     if (ok) {
       try { if (acct) localStorage.setItem(lastKey(kind), acct); if (kind === 'xfer' && toAcct) localStorage.setItem(lastKey(kind, 'to'), toAcct); } catch { /* */ }
-      setAmt(''); setName(''); setNote(''); setDate(D.today); setMoreDate(false);
+      setAmt(''); setName(''); setNote(''); setRecId(''); setDate(D.today); setMoreDate(false);
     }
   }
 
@@ -111,9 +114,27 @@ export default function Home() {
       </div>
 
       <form className="card" onSubmit={add}>
-        <div className="row between"><h2>記一筆</h2><Seg value={kind} onChange={k => { setKind(k); pickDefaults(k); }} options={[['exp', '支出'], ['inc', '收入'], ['xfer', '轉帳']]} /></div>
+        <div className="row between"><h2>記一筆</h2><Seg value={kind} onChange={k => { setKind(k); setRecId(''); pickDefaults(k); }} options={[['exp', '支出'], ['inc', '收入'], ['xfer', '轉帳']]} /></div>
         <div className="amt-in"><span>$</span><input ref={amtRef} type="number" inputMode="numeric" min="1" placeholder="0" value={amt} onChange={e => setAmt(e.target.value)} aria-label="金額" /></div>
         {kind === 'exp' && <div className="chips">{D.cats.map(c => <button type="button" key={c} className="chip" aria-pressed={cat === c} onClick={() => setCat(c)}><span className="dot" style={{ background: colorFor(c) }} />{c}</button>)}</div>}
+        {kind === 'exp' && D.recurring.some(r => r.active) && (
+          <div className="rec-pick">
+            <label>是固定支出嗎？（提早繳也可以在這裡記）
+              <select value={recId} onChange={e => {
+                const id = e.target.value; setRecId(id); const r = D.recurring.find(x => x.id === id); if (!r) return;
+                const paid = D.txs.some(t => t.recurring_id === r.id && t.date.startsWith(ym)) || D.monthBudgets[`cfg:skip:${r.id}:${ym}`] != null;
+                const target = paid ? shiftMonth(ym, 1) : ym; setRecYm(target);
+                setAmt(String(D.monthBudgets[`cfg:ramt:${r.id}:${target}`] ?? r.amount)); setName(r.name); setCat(r.category); if (r.account_id) setAcct(r.account_id);
+              }}>
+                <option value="">不是</option>
+                {D.recurring.filter(r => r.active).map(r => <option key={r.id} value={r.id}>{r.name}（每月 {r.day_of_month} 日）</option>)}
+              </select>
+            </label>
+            {recId && <div className="row wrap"><span className="muted small">這筆是繳</span>
+              {[ym, shiftMonth(ym, 1)].map(m => <button type="button" key={m} className="chip" aria-pressed={recYm === m} onClick={() => { setRecYm(m); const r = D.recurring.find(x => x.id === recId); if (r) setAmt(String(D.monthBudgets[`cfg:ramt:${r.id}:${m}`] ?? r.amount)); }}>{Number(m.slice(5))} 月的</button>)}
+              <span className="muted small">，那個月就不會再自動記。</span></div>}
+          </div>
+        )}
         {kind === 'xfer' && <div className="chips">
           <button type="button" className="chip" onClick={async () => { let c = accOf('cash'); if (!c) await run(async () => { c = (await D.addAccount({ name: '現金', type: 'cash', base: 0, base_date: START_DATE, base_ts: START_TS })).id; }); setAcct(accOf('bank')); setToAcct(c); }}>領現金（銀行 → 現金）</button>
           <button type="button" className="chip" onClick={() => { setAcct(accOf('bank')); setToAcct(accOf('card')); }}>繳卡費（銀行 → 信用卡）</button>
@@ -123,7 +144,7 @@ export default function Home() {
             <AccountSelect value={acct} onChange={setAcct} kind="any" label="從" />
             <AccountSelect value={toAcct} onChange={setToAcct} kind="any" label="到" />
           </> : <>
-            <label>項目（可省略）<input value={name} placeholder={kind === 'inc' ? '薪水' : '午餐'} onChange={e => { setName(e.target.value); if (kind === 'exp' && e.target.value.length > 1) { const g = guessCat(e.target.value); if (g !== '其他') setCat(g); } }} /></label>
+            <label>項目（可省略）<input value={name} placeholder={kind === 'inc' ? '薪水' : '午餐'} onChange={e => setName(e.target.value)} onBlur={() => { if (kind === 'exp' && !recId && name.length > 1) { const g = guessCat(name); if (g !== '其他') setCat(g); } }} /></label>
             <AccountSelect value={acct} onChange={setAcct} kind={kind === 'inc' ? 'inc' : 'exp'} />
           </>}
         </div>

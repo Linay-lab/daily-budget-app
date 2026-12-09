@@ -30,14 +30,14 @@ export function TxRow({ t, onEdit }: { t: Tx; onEdit: (t: Tx) => void }) {
 
 export function EditTx({ t, onClose }: { t: Tx | null; onClose: () => void }) {
   const { accounts, updateTx, cats } = useData(); const run = useAsync();
-  const [f, setF] = useState<Tx | null>(t);
-  if (t && f?.id !== t.id) setF(t);
+  const [f, setF] = useState<Tx | null>(t); const [amtTxt, setAmtTxt] = useState(t ? String(t.amount) : '');
+  if (t && f?.id !== t.id) { setF(t); setAmtTxt(String(t.amount)); }
   if (!t || !f) return null;
   const set = (p: Partial<Tx>) => setF({ ...f, ...p });
   return (
     <Modal title="編輯紀錄" open onClose={onClose}>
-      <form className="grid2" onSubmit={async e => { e.preventDefault(); e.stopPropagation(); if (!(f.amount > 0)) return; if (await run(() => updateTx(t.id, { amount: f.amount, name: f.name, note: (f.note || '').trim() || null, date: f.date, category: f.category, account_id: f.account_id || null, to_account_id: f.to_account_id || null }), '已更新')) onClose(); }}>
-        <label>金額<input type="number" inputMode="numeric" value={f.amount} onChange={e => set({ amount: Number(e.target.value) })} /></label>
+      <form className="grid2" onSubmit={async e => { e.preventDefault(); e.stopPropagation(); const amount = Number(amtTxt); if (!(amount > 0)) return; if (await run(() => updateTx(t.id, { amount, name: f.name, note: (f.note || '').trim() || null, date: f.date, category: f.category, account_id: f.account_id || null, to_account_id: f.to_account_id || null }), '已更新')) onClose(); }}>
+        <label>金額<input type="number" inputMode="numeric" value={amtTxt} onChange={e => setAmtTxt(e.target.value)} /></label>
         <label>日期<input type="date" value={f.date} onChange={e => set({ date: e.target.value })} /></label>
         <label className="full">項目<input value={f.name} onChange={e => set({ name: e.target.value })} /></label>
         <label className="full">備註<input value={f.note || ''} maxLength={200} placeholder="可省略" onChange={e => set({ note: e.target.value })} /></label>
