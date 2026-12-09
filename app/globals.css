@@ -310,3 +310,8 @@ details.fold details{margin-top:12px}
 .month-amt .row input[type=number]{flex:1}
 .rec-pick{margin-top:10px;display:flex;flex-direction:column;gap:6px}
 .rec-pick .chip{min-height:34px}
+.realloc{list-style:none;margin:0;padding:0}
+.realloc li{display:grid;grid-template-columns:minmax(0,1fr) 7.5em 7.5em;gap:8px;align-items:center;padding:5px 0;font-size:14px;border-bottom:1px solid var(--line)}
+.realloc li.hd{font-size:12px;color:var(--soft);border-bottom:2px solid var(--line)}
+.realloc li span:nth-child(2){text-align:right;white-space:nowrap}
+.realloc input{min-height:38px;padding:6px 10px;text-align:right}

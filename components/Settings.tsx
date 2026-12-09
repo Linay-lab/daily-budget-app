@@ -4,6 +4,7 @@ import { CATS, Recurring, colorFor, num, planMonth, fixedTotal } from '@/lib/log
 import { AccountSelect, DayBudgetModal } from './Pickers';
 import { SalaryPlan } from './Salary';
 import { PayslipButton } from './PayslipImport';
+import { CatRealloc } from './CatRealloc';
 import { Modal } from './ui';
 import { useData } from '@/lib/store';
 import { sb } from '@/lib/supabase';
@@ -65,7 +66,8 @@ export default function Settings({ email }: { email: string }) {
 
       <details className="card fold">
         <summary><span>分類預算</span><small>各分類每月上限</small></summary>
-        <p className="note">每月上限，用到 80% 首頁會提醒。空白＝不限制。套用上方薪水分配時會依比例自動帶入，也可以在這裡直接改金額。</p>
+        <p className="note">每月上限，用到 80% 首頁會提醒。空白＝不限制。可以直接改金額，或按下方按鈕參考實際花費重新配置。</p>
+        <CatRealloc />
         <ul className="catset">
           {D.cats.map(c => {
             const custom = !(CATS as readonly string[]).includes(c); const b = D.catBudgets[c];
