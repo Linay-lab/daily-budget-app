@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { colorFor, fixedTotal, num, planMonth, shiftMonth } from '@/lib/logic';
+import { fixedTotal, num, planMonth, shiftMonth } from '@/lib/logic';
 import { useData } from '@/lib/store';
 import { Seg, useAsync } from './ui';
 
@@ -9,10 +9,7 @@ export const K_SALARY = 'cfg:salary';                       // 最近一次的�
 const kSalaryOf = (ym: string) => `cfg:salary:${ym}`;       // 每個月各自的薪水
 const K_SAVE_PCT = 'cfg:savepct';                           // 存錢比例 ×10（例：125 = 12.5%）
 const K_SAVE_AMT = 'cfg:saveamt';                           // 自訂存錢金額（-1 = 用比例）
-const kPct = (c: string) => `cfg:pct:${c}`;                 // 分類比例 ×10
 const K_PAYLAST = 'cfg:paylast';                            // 1 = 用上個月入帳的薪水分配這個月
-// 分類預算的建議比例（佔生活費）；固定支出類（例如貸款）預設 0
-const TEMPLATE: Record<string, number> = { 餐飲: 35, 超商: 5, 日用品: 10, 交通: 10, 娛樂: 10, 購物: 10, 醫療: 5, 居家: 5, 其他: 10 };
 
 /** 依薪水自動分配：薪水 − 存錢 ＝ 這個月的預算；扣掉固定支出後的生活費再依比例分給各分類 */
 const srcYmOf = (ym: string, w: 'this' | 'last') => (w === 'last' ? shiftMonth(ym, -1) : ym);
@@ -30,9 +27,6 @@ export function SalaryPlan({ compact, onDone, initialSalary }: { compact?: boole
   const [useAmt, setUseAmt] = useState(MB[K_SAVE_AMT] != null && MB[K_SAVE_AMT] >= 0);
   const [pct, setPct] = useState(String(MB[K_SAVE_PCT] != null ? MB[K_SAVE_PCT] / 10 : 10));
   const [amt, setAmt] = useState(MB[K_SAVE_AMT] != null && MB[K_SAVE_AMT] >= 0 ? String(MB[K_SAVE_AMT]) : '');
-  const initPcts = () => Object.fromEntries(D.cats.map(c => [c, String(MB[kPct(c)] != null ? MB[kPct(c)] / 10 : TEMPLATE[c] ?? 0)]));
-  const [cp, setCp] = useState<Record<string, string>>(initPcts);
-  useEffect(() => { setCp(p => { const n = { ...initPcts(), ...p }; return n; }); }, [D.cats.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sal = Math.max(0, Number(salary) || 0);
   const pctN = Math.min(100, Math.max(0, Number(pct) || 0));
@@ -42,9 +36,6 @@ export function SalaryPlan({ compact, onDone, initialSalary }: { compact?: boole
   const living = Math.max(0, monthBudget - fixed);
   const daily = useMemo(() => planMonth(ym, monthBudget, D.txs, D.overrides, { today: D.today, fixed }).find(p => p.date === D.today)?.budget ?? 0, [ym, monthBudget, D.txs, D.overrides, D.today, fixed]);
   const over = sal > 0 && sal - saving - fixed < 0;
-  const catPct = (c: string) => Math.max(0, Number(cp[c]) || 0);
-  const totalPct = D.cats.reduce((s, c) => s + catPct(c), 0);
-  const catAmt = (c: string) => Math.round((living * catPct(c)) / 100);
 
   async function apply() {
     if (!sal) return;
@@ -53,10 +44,6 @@ export function SalaryPlan({ compact, onDone, initialSalary }: { compact?: boole
       await D.setMonthBudget(K_SAVE_PCT, Math.round(pctN * 10)); await D.setMonthBudget(K_SAVE_AMT, useAmt ? saving : -1);
       await D.setMonthBudget(ym, monthBudget);           // 這個月用這次的薪水
       await D.saveProfile({ monthly_budget: monthBudget }); // 之後的月份先沿用，換月時再依新薪水套用
-      for (const c of D.cats) {
-        const p = catPct(c); await D.setMonthBudget(kPct(c), Math.round(p * 10));
-        await D.setCatBudget(c, p > 0 ? catAmt(c) : null);
-      }
     }, `已分配：今天起每天約 ${num(daily)} 元`);
     if (ok) onDone?.();
   }
@@ -92,23 +79,9 @@ export function SalaryPlan({ compact, onDone, initialSalary }: { compact?: boole
       )}
       {over && <p className="note warn-t">存錢加固定支出已經超過薪水，請調低存錢比例。</p>}
 
-      <details open={!compact}>
-        <summary>分類預算自動分配（比例可改）</summary>
-        <p className="note" style={{ marginTop: 4 }}>依生活費的比例算出每個分類的上限，薪水變了金額會跟著變。房租、貸款這類已在固定支出的，比例填 0。</p>
-        <ul className="pctset">
-          {D.cats.map(c => (
-            <li key={c}>
-              <span className="cn"><span className="dot" style={{ background: colorFor(c) }} />{c}</span>
-              <span className="pct-in"><input type="number" inputMode="decimal" min="0" max="100" step="1" value={cp[c] ?? ''} onChange={e => setCp({ ...cp, [c]: e.target.value })} aria-label={c + ' 比例'} /><em>%</em></span>
-              <b className="pct-amt">{catPct(c) ? num(catAmt(c)) : '不限'}</b>
-            </li>
-          ))}
-        </ul>
-        <p className={'note' + (totalPct > 100 ? ' warn-t' : '')}>合計 {Math.round(totalPct * 10) / 10}%{totalPct < 100 ? `，還有 ${Math.round((100 - totalPct) * 10) / 10}% 沒分配（可當彈性零用）` : totalPct > 100 ? '，超過 100%，請調低一些' : ''}</p>
-      </details>
 
-      {!compact && <p className="note">套用後：這個月的預算＝薪水−存錢，分類預算依比例自動帶入。下個月薪水不同時，回來輸入新的薪水再套用一次即可。每天的額度和單日預算仍可手動修改。</p>}
-      <button type="button" className="pri block" disabled={!sal || over || totalPct > 100} onClick={apply}>套用這個分配</button>
+      {!compact && <p className="note">套用後：這個月的預算＝薪水−存錢，固定支出和各分類到「預算分配」調整，薪水變多變少會反映在「其他彈性花費」。下個月薪水不同時，回來輸入新的薪水再套用一次即可。每天的額度和單日預算仍可手動修改。</p>}
+      <button type="button" className="pri block" disabled={!sal || over} onClick={apply}>套用這個分配</button>
     </div>
   );
 }

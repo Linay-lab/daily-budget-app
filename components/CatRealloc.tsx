@@ -1,60 +1,112 @@
 'use client';
-import { useMemo, useState } from 'react';
-import { addDays, colorFor, counted, fixedTotal, num } from '@/lib/logic';
+import { useEffect, useMemo, useState } from 'react';
+import { CATS, addDays, colorFor, counted, num } from '@/lib/logic';
 import { useData } from '@/lib/store';
-import { Modal, Seg, useAsync } from './ui';
+import { useAsync, useToast } from './ui';
 
-/** 重新配置分類預算：參考最近實際花費（不含固定支出），把生活費分給各分類 */
-export function CatRealloc() {
-  const [open, setOpen] = useState(false);
-  return <>
-    <button type="button" className="big-btn" style={{ marginTop: 10, width: '100%' }} onClick={() => setOpen(true)}>重新配置分類預算</button>
-    {open && <Realloc onClose={() => setOpen(false)} />}
-  </>;
-}
+/** 預算分配表：本月預算 − 固定支出 − 各分類 ＝ 其他彈性花費，一張表看完、一起儲存 */
+export function BudgetTable() {
+  const D = useData(); const run = useAsync(); const toast = useToast();
+  const ym = D.today.slice(0, 7); const MB = D.monthBudgets;
+  const month = D.monthBudget(ym);
 
-function Realloc({ onClose }: { onClose: () => void }) {
-  const D = useData(); const run = useAsync();
-  const ym = D.today.slice(0, 7);
-  const [range, setRange] = useState<'30' | '90'>('30');
-  const living = Math.max(0, D.monthBudget(ym) - fixedTotal(ym, D.txs, D.recurring, D.today, D.monthBudgets));
-  // 最近實際花費：只算計入預算、而且不是固定支出的紀錄
-  const spent = useMemo(() => {
-    const from = addDays(D.today, -Number(range) + 1); const r: Record<string, number> = {};
-    for (const t of D.txs) if (t.date >= from && t.date <= D.today && counted(t) && t.source !== 'recurring') { const c = t.category || '其他'; r[c] = (r[c] || 0) + t.amount; }
-    return r;
-  }, [D.txs, D.today, range]);
-  const total = Object.values(spent).reduce((a, b) => a + b, 0);
-  const cats = [...new Set([...D.cats, ...Object.keys(spent)])].filter(c => c !== '收入');
-  const suggest = () => Object.fromEntries(cats.map(c => [c, total ? String(Math.round((living * (spent[c] || 0)) / total)) : String(D.catBudgets[c] || '')]));
-  const [vals, setVals] = useState<Record<string, string>>(() => Object.fromEntries(cats.map(c => [c, D.catBudgets[c] ? String(D.catBudgets[c]) : ''])));
-  const sum = cats.reduce((a, c) => a + (Number(vals[c]) || 0), 0);
-  const left = living - sum;
+  // 固定支出：本月已入帳的用實際金額（不能改），還沒入帳的帶入本月金額（可改，只影響本月）
+  const fixedRows = useMemo(() => D.recurring.filter(r => r.active).map(r => {
+    const tx = D.txs.find(t => t.recurring_id === r.id && t.date.startsWith(ym));
+    const skipped = MB[`cfg:skip:${r.id}:${ym}`] != null && !tx;
+    const amt = tx ? (counted(tx) ? Number(tx.amount) : 0) : Number(MB[`cfg:ramt:${r.id}:${ym}`] ?? r.amount);
+    return { r, posted: !!tx, skipped, amt };
+  }), [D.recurring, D.txs, MB, ym]);
+
+  // 實際花費：從第一筆紀錄開始算（最多 90 天），不含固定支出、不計入的
+  const { spent, days } = useMemo(() => {
+    const daily = D.txs.filter(t => t.kind === 'exp' && counted(t) && t.source !== 'recurring' && t.date <= D.today);
+    const first = daily.reduce((m, t) => (t.date < m ? t.date : m), D.today);
+    const from = first < addDays(D.today, -89) ? addDays(D.today, -89) : first;
+    const r: Record<string, number> = {};
+    for (const t of daily) if (t.date >= from) { const c = t.category || '其他'; r[c] = (r[c] || 0) + Number(t.amount); }
+    const d = Math.round((new Date(D.today + 'T00:00').getTime() - new Date(from + 'T00:00').getTime()) / 864e5) + 1;
+    return { spent: r, days: d };
+  }, [D.txs, D.today]);
+  const spentTotal = Object.values(spent).reduce((a, b) => a + b, 0);
+  const cats = D.cats.filter(c => c !== '收入');
+
+  const init = () => ({
+    f: Object.fromEntries(fixedRows.map(x => [x.r.id, String(x.amt)])),
+    c: Object.fromEntries(cats.map(c => [c, D.catBudgets[c] ? String(D.catBudgets[c]) : ''])),
+  });
+  const [v, setV] = useState(init);
+  const key = fixedRows.map(x => x.r.id + x.amt).join('|') + cats.map(c => c + (D.catBudgets[c] ?? '')).join('|');
+  useEffect(() => { setV(init()); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const fixedSum = fixedRows.reduce((s, x) => s + (x.posted || x.skipped ? x.amt : Number(v.f[x.r.id]) || 0), 0);
+  const living = Math.max(0, month - fixedSum);
+  const catSum = cats.reduce((s, c) => s + (Number(v.c[c]) || 0), 0);
+  const other = month - fixedSum - catSum;
+  const dirty = JSON.stringify(v) !== JSON.stringify(init());
+
+  // 依實際花費比例分配生活費；最後留 1 成當其他彈性花費
+  const suggest = () => {
+    const pool = Math.round(living * 0.9);
+    setV(p => ({ ...p, c: Object.fromEntries(cats.map(c => [c, spent[c] ? String(Math.round((pool * spent[c]) / spentTotal / 100) * 100) : ''])) }));
+    toast('已依實際花費比例帶入，可再自己改');
+  };
+
+  async function save() {
+    await run(async () => {
+      for (const x of fixedRows) {
+        if (x.posted || x.skipped) continue;
+        const n = Math.max(0, Math.round(Number(v.f[x.r.id]) || 0));
+        if (n !== x.amt) await D.setMonthBudget(`cfg:ramt:${x.r.id}:${ym}`, n === Number(x.r.amount) ? null : n);
+      }
+      for (const c of cats) {
+        const n = Number(v.c[c]) > 0 ? Math.round(Number(v.c[c])) : null;
+        if (n !== (D.catBudgets[c] || null)) await D.setCatBudget(c, n);
+      }
+    }, '預算分配已儲存');
+  }
 
   return (
-    <Modal title="重新配置分類預算" open onClose={onClose} wide>
-      <div className="stack">
-        <p className="note" style={{ marginTop: 0 }}>這個月可分配的生活費是 <b>{num(living)}</b>（月預算扣掉固定支出）。右邊是最近實際花了多少，可以參考後填每個分類的上限；空白＝不限制。</p>
-        <div className="row wrap between">
-          <Seg value={range} onChange={setRange} options={[['30', '近 30 天'], ['90', '近 90 天']]} />
-          <div className="row"><button type="button" className="mini" disabled={!total} onClick={() => setVals(suggest())}>照實際花費比例分配</button><button type="button" className="mini" onClick={() => setVals(Object.fromEntries(cats.map(c => [c, ''])))}>全部清空</button></div>
-        </div>
-        <ul className="realloc">
-          <li className="hd"><span>分類</span><span>近 {range} 天花費</span><span>每月上限</span></li>
-          {cats.map(c => (
-            <li key={c}>
-              <span className="cn"><span className="dot" style={{ background: colorFor(c) }} />{c}</span>
-              <span className="muted">{spent[c] ? num(spent[c]) : '—'}{total && spent[c] ? <small> {Math.round((spent[c] / total) * 100)}%</small> : null}</span>
-              <input type="number" inputMode="numeric" min="0" placeholder="不限" value={vals[c] ?? ''} onChange={e => setVals({ ...vals, [c]: e.target.value })} aria-label={c + ' 每月上限'} />
-            </li>
-          ))}
-        </ul>
-        <p className={'note' + (left < 0 ? ' warn-t' : '')} style={{ marginTop: 0 }}>已分配 {num(sum)}／{num(living)}　{left >= 0 ? `還剩 ${num(left)} 沒分配（可當彈性零用）` : `超過 ${num(-left)}，請調低一些`}</p>
-        <p className="note" style={{ marginTop: 0 }}>固定支出（保險、學貸等）已經先從月預算扣掉，不需要在這裡再分配。</p>
-        <div className="row end"><button type="button" onClick={onClose}>取消</button><button type="button" className="pri" onClick={async () => {
-          if (await run(async () => { for (const c of cats) { const v = Number(vals[c]); const cur = D.catBudgets[c] || null; const next = v > 0 ? Math.round(v) : null; if (next !== cur) await D.setCatBudget(c, next); } }, '分類預算已更新')) onClose();
-        }}>套用</button></div>
+    <div className="btable">
+      <div className="bt-top"><span>{Number(ym.slice(5))} 月預算</span><b>{num(month)}</b></div>
+      <p className="note" style={{ marginTop: 0 }}>月預算來自「薪水分配」（薪水 − 存錢）。下面先扣固定支出，再分給各分類，剩下的就是其他彈性花費。</p>
+
+      <h4>固定支出 <small>本月金額，可直接改</small></h4>
+      <ul className="bt-list">
+        {fixedRows.map(x => (
+          <li key={x.r.id}>
+            <span className="bt-name"><span className="dot" style={{ background: colorFor(x.r.category) }} />{x.r.name}<small>{x.posted ? '本月已入帳' : x.skipped ? '本月不扣' : `每月 ${x.r.day_of_month} 日`}</small></span>
+            {x.posted || x.skipped ? <b className="bt-fixed">{num(x.amt)}</b>
+              : <input type="number" inputMode="numeric" min="0" value={v.f[x.r.id] ?? ''} onChange={e => setV({ ...v, f: { ...v.f, [x.r.id]: e.target.value } })} aria-label={x.r.name + ' 本月金額'} />}
+          </li>
+        ))}
+        {!fixedRows.length && <li className="empty">還沒有固定支出，可以在下方「固定支出」新增。</li>}
+        <li className="bt-sum"><span>固定支出合計</span><b>{num(fixedSum)}</b></li>
+        <li className="bt-sum"><span>＝ 生活費（可分給分類）</span><b>{num(living)}</b></li>
+      </ul>
+
+      <h4>分類預算 <small>每月上限，空白＝不限</small></h4>
+      <div className="row wrap" style={{ gap: 8, marginBottom: 6 }}>
+        <button type="button" className="mini" disabled={!spentTotal} onClick={suggest}>照實際花費比例帶入</button>
+        <button type="button" className="mini" onClick={() => setV(p => ({ ...p, c: Object.fromEntries(cats.map(c => [c, ''])) }))}>全部清空</button>
       </div>
-    </Modal>
+      <p className="note" style={{ marginTop: 0 }}>{spentTotal ? `灰字是記帳這 ${days} 天的實際花費（不含固定支出）。天數還少的話，先當參考就好。` : '還沒有日常花費紀錄，先自己填，或記幾天後再按「照實際花費比例帶入」。'}</p>
+      <ul className="bt-list">
+        {cats.map(c => {
+          const custom = !(CATS as readonly string[]).includes(c);
+          return (
+            <li key={c}>
+              <span className="bt-name"><span className="dot" style={{ background: colorFor(c) }} />{c}
+                <small>{spent[c] ? `${days} 天花 ${num(spent[c])}` : ''}{custom && <button type="button" className="link warn-t" onClick={() => run(() => D.removeCategory(c), `已移除「${c}」`)}>移除</button>}</small></span>
+              <input type="number" inputMode="numeric" min="0" placeholder="不限" value={v.c[c] ?? ''} onChange={e => setV({ ...v, c: { ...v.c, [c]: e.target.value } })} aria-label={c + ' 每月上限'} />
+            </li>
+          );
+        })}
+        <li className={'bt-sum' + (other < 0 ? ' warn-t' : '')}><span>其他彈性花費（自動算）</span><b>{num(other)}</b></li>
+      </ul>
+      {other < 0 && <p className="note warn-t">固定支出加分類已超過月預算 {num(-other)}，請調低一些。</p>}
+
+      <button type="button" className="pri block" style={{ marginTop: 12 }} disabled={!dirty} onClick={save}>{dirty ? '儲存' : '已儲存'}</button>
+    </div>
   );
 }

@@ -315,3 +315,16 @@ details.fold details{margin-top:12px}
 .realloc li.hd{font-size:12px;color:var(--soft);border-bottom:2px solid var(--line)}
 .realloc li span:nth-child(2){text-align:right;white-space:nowrap}
 .realloc input{min-height:38px;padding:6px 10px;text-align:right}
+.btable h4{margin:16px 0 6px;font-size:15px}
+.btable h4 small{font-weight:400;color:var(--soft);font-size:12px;margin-left:6px}
+.bt-top{display:flex;justify-content:space-between;align-items:baseline;padding:10px 12px;border-radius:12px;background:var(--acc-t);color:var(--acc-d);margin-bottom:8px}
+.bt-top b{font-size:22px}
+.bt-list{list-style:none;margin:0;padding:0}
+.bt-list li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:15px}
+.bt-name{display:flex;align-items:center;flex-wrap:wrap;gap:0 6px;min-width:0;flex:1}
+.bt-name small{flex-basis:100%;padding-left:16px;color:var(--soft);font-size:12px;display:flex;gap:8px}
+.bt-name small:empty{display:none}
+.bt-list input{width:7.5em;flex:none;min-height:40px;padding:6px 10px;text-align:right}
+.bt-fixed{width:7.5em;text-align:right;padding-right:11px;flex:none}
+.bt-sum{font-weight:600;border-bottom:none!important}
+.bt-sum b{padding-right:11px}

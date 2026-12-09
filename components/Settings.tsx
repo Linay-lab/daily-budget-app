@@ -4,7 +4,7 @@ import { CATS, Recurring, colorFor, num, planMonth, fixedTotal } from '@/lib/log
 import { AccountSelect, DayBudgetModal } from './Pickers';
 import { SalaryPlan } from './Salary';
 import { PayslipButton } from './PayslipImport';
-import { CatRealloc } from './CatRealloc';
+import { BudgetTable } from './CatRealloc';
 import { Modal } from './ui';
 import { useData } from '@/lib/store';
 import { sb } from '@/lib/supabase';
@@ -34,7 +34,7 @@ export default function Settings({ email }: { email: string }) {
   return (
     <div className="stack-l">
       <details className="card fold">
-        <summary><span>薪水分配</span><small>每日與分類預算自動算好</small></summary>
+        <summary><span>薪水分配</span><small>薪水 − 存錢 ＝ 每月預算</small></summary>
         <PayslipButton className="big-btn" />
         <SalaryPlan />
       </details>
@@ -65,31 +65,20 @@ export default function Settings({ email }: { email: string }) {
       </details>
 
       <details className="card fold">
-        <summary><span>分類預算</span><small>各分類每月上限</small></summary>
-        <p className="note">每月上限，用到 80% 首頁會提醒。空白＝不限制。可以直接改金額，或按下方按鈕參考實際花費重新配置。</p>
-        <CatRealloc />
-        <ul className="catset">
-          {D.cats.map(c => {
-            const custom = !(CATS as readonly string[]).includes(c); const b = D.catBudgets[c];
-            return (
-              <li key={c}><span className="cn"><span className="dot" style={{ background: colorFor(c) }} />{c}{custom && <button type="button" className="mini warn" style={{ marginLeft: 6 }} onClick={() => run(() => D.removeCategory(c), `已移除「${c}」`)}>移除</button>}</span>
-                <input type="number" inputMode="numeric" placeholder="不限" defaultValue={b ? b : ''} key={c + (b ?? '')}
-                  onBlur={e => { const v = e.target.value === '' ? null : Math.max(0, Number(e.target.value)); if ((v || null) !== (b || null)) run(() => D.setCatBudget(c, v), `已更新${c}預算`); }} /></li>
-            );
-          })}
-        </ul>
+        <summary><span>預算分配</span><small>固定支出、各分類，剩下自動算</small></summary>
+        <BudgetTable />
         <form className="row" style={{ marginTop: 10 }} onSubmit={async e => { e.preventDefault(); e.stopPropagation(); const n = newCat.trim(); if (!n) return; if (D.cats.includes(n)) { toast('已經有這個分類了'); return; } if (await run(() => D.addCategory(n), `已新增分類「${n}」`)) setNewCat(''); }}>
           <input className="grow" value={newCat} maxLength={10} onChange={e => setNewCat(e.target.value)} placeholder="新增分類，例如 寵物、孝親、學習" /><button>新增</button>
         </form>
       </details>
 
       <details className="card fold">
-        <summary><span>手動調整預算</span><small>改月預算或某一天</small></summary>
+        <summary><span>每日預算明細</span><small>直接改月預算，或指定某一天的額度</small></summary>
         <div className="grid2">
-          <label>預設每月預算<input type="number" inputMode="numeric" value={def} onChange={e => setDef(e.target.value)} onBlur={() => { const v = Math.max(0, Number(def) || 0); if (v !== D.profile?.monthly_budget) run(() => D.saveProfile({ monthly_budget: v }), '已更新預設預算'); }} /></label>
+          <label>沒設薪水時的每月預算<input type="number" inputMode="numeric" value={def} onChange={e => setDef(e.target.value)} onBlur={() => { const v = Math.max(0, Number(def) || 0); if (v !== D.profile?.monthly_budget) run(() => D.saveProfile({ monthly_budget: v }), '已更新預設預算'); }} /></label>
           <label>{Number(ym.slice(5))} 月預算（空白＝用預設）<input type="number" inputMode="numeric" value={mon} onChange={e => setMon(e.target.value)} onBlur={() => { const v = mon === '' ? null : Math.max(0, Number(mon)); if (v !== (D.monthBudgets[ym] ?? null)) run(() => D.setMonthBudget(ym, v), '已更新本月預算'); }} /></label>
         </div>
-        <p className="note">每日預算自動生成：（本月預算 − 之前已花 − 手動指定日）÷ 剩下的天數。今天多花，之後每天自動少一點。</p>
+        <p className="note">平常用「薪水分配」就會自動算好，不用動這裡。只有想直接指定月預算、或某天要多留額度（例如聚餐）時才用。<br />每日預算自動生成：（本月預算 − 之前已花 − 手動指定日）÷ 剩下的天數。今天多花，之後每天自動少一點。</p>
         <details>
           <summary>每日預算明細（點金額就能修改那一天）</summary>
           <div className="row between" style={{ marginTop: 10 }}><MonthNav ym={ym} setYm={setYm} /><button className="mini warn" onClick={() => run(() => D.clearOverrides(ym), '本月已全部恢復自動')}>全部恢復自動</button></div>
