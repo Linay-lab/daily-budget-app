@@ -11,10 +11,10 @@ export default function Stats() {
   const plan = useMemo(() => planMonth(ym, D.monthBudget(ym), D.txs, D.overrides, { today: D.today, fixed: fixedTotal(ym, D.txs, D.recurring, D.today, D.monthBudgets) }), [ym, D]);
   const mb = D.monthBudget(ym);
   const prevYm = shiftMonth(ym, -1);
-  const cur = categoryTotals(ym, D.txs); const prev = categoryTotals(prevYm, D.txs);
+  const lim = D.catLimits(ym); const cur = categoryTotals(ym, D.txs); const prev = categoryTotals(prevYm, D.txs);
   const prevSpent = Object.values(prev).reduce((a, b) => a + b, 0); const spent = Object.values(cur).reduce((a, b) => a + b, 0); const fx = fixedTotal(ym, D.txs, D.recurring, D.today, D.monthBudgets);
-  const cats = [...new Set([...D.cats, ...Object.keys(cur), ...Object.keys(D.catBudgets)])].filter(c => cur[c] || prev[c] || D.catBudgets[c]).sort((a, b) => (cur[b] || 0) - (cur[a] || 0));
-  const cmax = Math.max(1, ...cats.map(c => Math.max(cur[c] || 0, prev[c] || 0, D.catBudgets[c] || 0)));
+  const cats = [...new Set([...D.cats, ...Object.keys(cur), ...Object.keys(lim)])].filter(c => cur[c] || prev[c] || lim[c]).sort((a, b) => (cur[b] || 0) - (cur[a] || 0));
+  const cmax = Math.max(1, ...cats.map(c => Math.max(cur[c] || 0, prev[c] || 0, lim[c] || 0)));
   const maxBud = Math.max(0, ...plan.map(p => p.budget));
   const dmax = Math.max(1, maxBud * 2.2, ...plan.map(p => maxBud ? Math.min(p.spent, maxBud * 3) : p.spent));
   const months = Array.from({ length: 6 }, (_, i) => shiftMonth(ym, i - 5)).map(m => ({ m, s: Object.values(categoryTotals(m, D.txs)).reduce((a, b) => a + b, 0), b: D.monthBudget(m) }));
@@ -55,7 +55,7 @@ export default function Stats() {
         <p className="muted small">長條 = 本月，細線 = 上月，紅色刻度 = 分類預算</p>
         <ul className="catbars">
           {cats.map(c => {
-            const v = cur[c] || 0, p = prev[c] || 0, b = D.catBudgets[c];
+            const v = cur[c] || 0, p = prev[c] || 0, b = lim[c];
             return (
               <li key={c}>
                 <span className="cn"><span className="dot" style={{ background: colorFor(c) }} />{c}</span>

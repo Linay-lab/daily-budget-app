@@ -1,7 +1,7 @@
 'use client';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, ReactNode } from 'react';
 import { sb } from './supabase';
-import { Account, CATS, Recurring, Rule, START_DATE, START_TS, Tx, accountLedger, balance, dueRecurring, ymd } from './logic';
+import { Account, CATS, Recurring, Rule, START_DATE, START_TS, Tx, accountLedger, balance, dueRecurring, fixedTotal, ymd } from './logic';
 
 export type Profile = { id: string; monthly_budget: number; carrier_code: string | null; ingest_token: string };
 type Data = {
@@ -14,6 +14,8 @@ type Ctx = Data & {
   loading: boolean; error: string | null; today: string;
   reload: () => Promise<void>;
   monthBudget: (ym: string) => number;
+  /** 某月各分類上限：有存比例的依當月生活費（月預算−固定支出）換算，否則用固定金額 */
+  catLimits: (ym: string) => Record<string, number>;
   addTx: (t: Partial<Tx>) => Promise<Tx | null>;
   addTxs: (t: Partial<Tx>[]) => Promise<number>;
   updateTx: (id: string, p: Partial<Tx>) => Promise<void>;
@@ -146,6 +148,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
     return {
       ...d, loading, error, today, reload,
       monthBudget: ym => d.monthBudgets[ym] ?? d.profile?.monthly_budget ?? 20000,
+      catLimits: ym => {
+        const living = Math.max(0, (d.monthBudgets[ym] ?? d.profile?.monthly_budget ?? 20000) - fixedTotal(ym, d.txs, d.recurring, today, d.monthBudgets));
+        const r: Record<string, number> = {};
+        for (const [c, b] of Object.entries(d.catBudgets)) if (b > 0) { const p = d.monthBudgets[`cfg:cpct:${c}`]; r[c] = p != null ? Math.round((living * p) / 100000) * 10 : b; } // p = %×100
+        return r;
+      },
       async addTx(t) { let { data, error } = await s().from('transactions').insert(t).select().single(); if (noNoteCol(error)) ({ data, error } = await s().from('transactions').insert(noteToItems(t)).select().single()); fail(error); const n = norm(data); setTxs(x => [...x, n]); return n; },
       async addTxs(list) { if (!list.length) return 0; let { data, error } = await s().from('transactions').insert(list).select(); if (noNoteCol(error)) ({ data, error } = await s().from('transactions').insert(list.map(noteToItems)).select()); fail(error); setTxs(x => [...x, ...(data || []).map(norm)]); return data?.length || 0; },
       async updateTx(id, p) { let { error } = await s().from('transactions').update(p).eq('id', id); if (noNoteCol(error)) { const q = noteToItems(p); ({ error } = await s().from('transactions').update(q).eq('id', id)); p = q; } fail(error); setTxs(x => x.map(t => t.id === id ? { ...t, ...p } : t)); },

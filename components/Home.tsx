@@ -19,7 +19,7 @@ export default function Home() {
   const mSpent = plan.reduce((s, p) => s + p.spent, 0);
   const mb = D.monthBudget(ym); const fx = fixedTotal(ym, D.txs, D.recurring, D.today, D.monthBudgets);
   const cats = categoryTotals(ym, D.txs);
-  const warns = Object.entries(D.catBudgets).map(([c, b]) => ({ c, b, s: cats[c] || 0 })).filter(x => x.b > 0 && x.s / x.b >= 0.8).sort((a, b) => b.s / b.b - a.s / a.b);
+  const warns = Object.entries(D.catLimits(ym)).map(([c, b]) => ({ c, b, s: cats[c] || 0 })).filter(x => x.b > 0 && x.s / x.b >= 0.8).sort((a, b) => b.s / b.b - a.s / a.b);
 
   const [kind, setKind] = useState<Kind>('exp');
   const [amt, setAmt] = useState(''); const [name, setName] = useState(''); const [cat, setCat] = useState('餐飲');
