@@ -98,9 +98,10 @@ export function balance(a: Account, txs: Tx[]): number {
   return accountLedger(a, txs).reduce((b, r) => b + (r.counted ? r.delta : 0), Number(a.base));
 }
 
-export function categoryTotals(ym: string, txs: Tx[]): Record<string, number> {
+/** noFixed = 不算固定支出（分類預算只管日常花費，固定支出已先從月預算扣掉） */
+export function categoryTotals(ym: string, txs: Tx[], noFixed = false): Record<string, number> {
   const r: Record<string, number> = {};
-  for (const t of txs) if (t.date.startsWith(ym) && counted(t)) { const c = t.category || '其他'; r[c] = (r[c] || 0) + Number(t.amount); }
+  for (const t of txs) if (t.date.startsWith(ym) && counted(t) && !(noFixed && t.source === 'recurring')) { const c = t.category || '其他'; r[c] = (r[c] || 0) + Number(t.amount); }
   return r;
 }
 

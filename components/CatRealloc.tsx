@@ -42,8 +42,11 @@ export function BudgetTable() {
   });
   const [v, setV] = useState(init);
   const [typing, setTyping] = useState<Record<string, string>>({});
+  const [hist, setHist] = useState<typeof v[]>([]); // 復原用
+  const snap = () => setHist(h => [...h.slice(-19), v]);
   const key = ym + fixedRows.map(x => x.r.id + x.amt).join('|') + cats.map(c => c + (lim[c] ?? '') + (MB[`cfg:cpct:${c}`] ?? '')).join('|') + month;
   useEffect(() => { setV(init()); setTyping({}); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setHist([]); }, [ym]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fixedSum = fixedRows.reduce((t, x) => t + (x.skipped ? 0 : Math.max(0, Number(v.f[x.r.id]) || 0)), 0);
   const living = Math.max(0, month - fixedSum);
@@ -56,7 +59,7 @@ export function BudgetTable() {
 
   // 依實際花費比例分配生活費；留 1 成當其他彈性花費
   const suggest = () => {
-    setTyping({});
+    snap(); setTyping({});
     setV(p => ({ ...p, p: Object.fromEntries(cats.map(c => [c, spent[c] ? (900 * spent[c]) / spentTotal : 0])) }));
     toast('已依實際花費比例帶入，可再自己改');
   };
@@ -102,7 +105,8 @@ export function BudgetTable() {
       <h4>分類預算 <small>佔生活費的比例，空白＝不限</small></h4>
       <div className="row wrap" style={{ gap: 8, marginBottom: 6 }}>
         <button type="button" className="mini" disabled={!spentTotal} onClick={suggest}>照實際花費比例帶入</button>
-        <button type="button" className="mini" onClick={() => { setTyping({}); setV(p => ({ ...p, p: Object.fromEntries(cats.map(c => [c, 0])) })); }}>全部清空</button>
+        <button type="button" className="mini" disabled={!hist.length} onClick={() => { setTyping({}); setV(hist[hist.length - 1]); setHist(h => h.slice(0, -1)); }}>↶ 復原</button>
+        <button type="button" className="mini" onClick={() => { snap(); setTyping({}); setV(p => ({ ...p, p: Object.fromEntries(cats.map(c => [c, 0])) })); }}>全部清空</button>
       </div>
       <p className="note" style={{ marginTop: 0 }}>{spentTotal ? `灰字是記帳這 ${days} 天的實際花費（不含固定支出）。天數還少的話，先當參考就好。` : '還沒有日常花費紀錄，先自己填，或記幾天後再按「照實際花費比例帶入」。'}</p>
       <ul className="bt-list">
@@ -120,7 +124,10 @@ export function BudgetTable() {
       </ul>
       {other < 0 && <p className="note warn-t">各分類加起來已超過生活費 {num(-other)}，請調低一些。</p>}
 
-      <button type="button" className="pri block" style={{ marginTop: 12 }} disabled={!dirty} onClick={save}>{dirty ? '儲存' : '已儲存'}</button>
+      <div className="row" style={{ marginTop: 12, gap: 8 }}>
+        {dirty && <button type="button" onClick={() => { snap(); setTyping({}); setV(init()); }}>放棄修改</button>}
+        <button type="button" className="pri grow" disabled={!dirty} onClick={save}>{dirty ? '儲存' : '已儲存'}</button>
+      </div>
     </div>
   );
 }
