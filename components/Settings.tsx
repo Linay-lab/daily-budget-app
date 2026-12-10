@@ -81,12 +81,13 @@ export default function Settings({ email }: { email: string }) {
         <p className="note">平常用「薪水分配」就會自動算好，不用動這裡。只有想直接指定月預算、或某天要多留額度（例如聚餐）時才用。<br />每日預算自動生成：（本月預算 − 之前已花 − 手動指定日）÷ 剩下的天數。今天多花，之後每天自動少一點。</p>
         <details>
           <summary>每日預算明細（點金額就能修改那一天）</summary>
+          <p className="note">右邊金額是「那一天的預算」，等於首頁的「今日預算」。首頁大字「今天還可以花」＝今日預算 − 今天已花。每天的預算都是當天早上重新算的，所以前幾天的金額會和今天不一樣。</p>
           <div className="row between" style={{ marginTop: 10 }}><MonthNav ym={ym} setYm={setYm} /><button className="mini warn" onClick={() => run(() => D.clearOverrides(ym), '本月已全部恢復自動')}>全部恢復自動</button></div>
           <ul className="days-list">
             {plan.map(p => (
               <li key={p.date} className={p.date === D.today ? 'now' : ''}>
-                <span>{p.day} 日（{WD[new Date(p.date + 'T00:00').getDay()]}）</span>
-                <span className="muted">{p.auto ? '自動' : '手動'}</span>
+                <span>{p.day} 日（{WD[new Date(p.date + 'T00:00').getDay()]}）{p.date === D.today && <em className="tag">今天</em>}</span>
+                <span className="muted small">{p.date <= D.today ? `花 ${num(p.spent)}${p.date === D.today ? `・剩 ${num(p.budget - p.spent)}` : ''}` : p.auto ? '自動' : '手動'}</span>
                 <button type="button" className="mini day-btn" onClick={() => setEditDay(p.date)}>{num(p.budget)} ✎</button>
               </li>
             ))}

@@ -66,7 +66,7 @@ export default function Home() {
   return (
     <div className="stack-l">
       <section className={'hero' + (left < 0 ? ' over' : '')}>
-        <div className="hero-k">{left >= 0 ? '今天還可以花' : '今天已超支'}</div>
+        <div className="hero-k">{left >= 0 ? '今天還可以花（今日預算 − 已花）' : '今天已超支'}</div>
         <div className="hero-v">{nt(left)}</div>
         <div className="meter"><i style={{ width: pct + '%' }} /></div>
         <div className="hero-trio">
