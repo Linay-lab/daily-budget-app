@@ -12,7 +12,7 @@ const GROUPS: ['cash' | 'card' | 'bank', string, string][] = [
 ];
 
 /** 付款方式（支出）／收到的地方（收入）選單，最後一項可直接新增 */
-export function AccountSelect({ value, onChange, kind = 'exp', label }: { value: string; onChange: (v: string) => void; kind?: 'exp' | 'inc' | 'any'; label?: string }) {
+export function AccountSelect({ value, onChange, kind = 'exp', label, extra }: { value: string; onChange: (v: string) => void; kind?: 'exp' | 'inc' | 'any'; label?: string; extra?: [string, string] }) {
   const D = useData(); const run = useAsync();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(''); const [pick, setPick] = useState(0);
@@ -24,6 +24,7 @@ export function AccountSelect({ value, onChange, kind = 'exp', label }: { value:
       <label>{lab}
         <select value={value} onChange={e => { if (e.target.value === NEW) { setPick(kind === 'inc' ? 1 : 0); setName(''); setOpen(true); return; } onChange(e.target.value); }}>
           <option value="">未指定</option>
+          {extra && <option value={extra[0]}>{extra[1]}</option>}
           {GROUPS.map(([t, g, gi]) => { const list = D.accounts.filter(a => a.type === t); return list.length ? <optgroup key={t} label={kind === 'inc' ? gi : g}>{list.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</optgroup> : null; })}
           <option value={NEW}>＋ 新增{kind === 'inc' ? '帳戶' : '付款方式'}…</option>
         </select>

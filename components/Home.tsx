@@ -25,7 +25,8 @@ export default function Home() {
   const [kind, setKind] = useState<Kind>('exp');
   const [amt, setAmt] = useState(''); const [name, setName] = useState(''); const [cat, setCat] = useState('餐飲');
   const [acct, setAcct] = useState(''); const [date, setDate] = useState(D.today); const [moreDate, setMoreDate] = useState(false);
-  const [toAcct, setToAcct] = useState(''); const [note, setNote] = useState('');
+  const [toAcct, setToAcct] = useState(''); const [note, setNote] = useState(''); const [who, setWho] = useState(''); const [xCount, setXCount] = useState(false);
+  const OTHER = '__other__'; const toOther = kind === 'xfer' && toAcct === OTHER;
   const [recId, setRecId] = useState(''); const [recYm, setRecYm] = useState(ym);
   const accOf = (t: string) => D.accounts.find(a => a.type === t)?.id || '';
   const lastKey = (k: Kind, side = '') => `budget-last-${k}${side}`;
@@ -48,7 +49,11 @@ export default function Home() {
   async function add(e: React.FormEvent) {
     e.preventDefault(); const a = Number(amt); if (!(a > 0)) { amtRef.current?.focus(); return; }
     let row: Partial<Tx>;
-    if (kind === 'xfer') {
+    if (toOther) {
+      // 轉給別人：錢離開自己的帳戶，記成支出；還錢、代付這類可選「不算花費」
+      if (!acct) { toast('請選從哪個帳戶轉出'); return; }
+      row = { date, amount: a, name: who.trim() ? `轉給${who.trim()}` : '轉給別人', category: xCount ? cat : '其他', account_id: acct, kind: 'exp', source: 'manual', excluded: !xCount, ...(note.trim() ? { note: note.trim() } : {}) };
+    } else if (kind === 'xfer') {
       if (!acct || !toAcct || acct === toAcct) { toast('請選擇兩個不同的帳戶'); return; }
       const ta = D.accounts.find(x => x.id === toAcct), fa = D.accounts.find(x => x.id === acct);
       const nm = ta?.type === 'card' ? '繳信用卡費' : ta?.type === 'cash' && fa?.type === 'bank' ? '領現金' : '轉帳';
@@ -57,10 +62,10 @@ export default function Home() {
     } else row = { date, amount: a, name: name.trim() || (kind === 'inc' ? '收入' : cat), category: kind === 'inc' ? '收入' : cat, account_id: acct || null, kind, source: 'manual', ...(note.trim() ? { note: note.trim() } : {}) };
     const rec = kind === 'exp' && recId ? D.recurring.find(r => r.id === recId) : undefined;
     if (rec) { row.recurring_id = rec.id; row.source = 'recurring'; if (recYm !== date.slice(0, 7)) row.note = [row.note, `${Number(recYm.slice(5))} 月的${rec.name}（提早繳）`].filter(Boolean).join('；'); }
-    const ok = await run(async () => { if (rec && recYm !== date.slice(0, 7)) await D.setMonthBudget(`cfg:skip:${rec.id}:${recYm}`, 1); await D.addTx(row); }, kind === 'xfer' ? `已記錄${row.name}` : kind === 'inc' ? (acct ? '已記收入' : '已記收入（沒選帳戶，不會加到任何帳戶）') : `已記 ${num(a)}`);
+    const ok = await run(async () => { if (rec && recYm !== date.slice(0, 7)) await D.setMonthBudget(`cfg:skip:${rec.id}:${recYm}`, 1); await D.addTx(row); }, toOther ? `已記錄${row.name}${xCount ? '' : '（不算花費）'}` : kind === 'xfer' ? `已記錄${row.name}` : kind === 'inc' ? (acct ? '已記收入' : '已記收入（沒選帳戶，不會加到任何帳戶）') : `已記 ${num(a)}`);
     if (ok) {
       try { if (acct) localStorage.setItem(lastKey(kind), acct); if (kind === 'xfer' && toAcct) localStorage.setItem(lastKey(kind, 'to'), toAcct); } catch { /* */ }
-      setAmt(''); setName(''); setNote(''); setRecId(''); setDate(D.today); setMoreDate(false);
+      setAmt(''); setName(''); setNote(''); setRecId(''); setDate(D.today); setMoreDate(false); setWho('');
     }
   }
 
@@ -143,7 +148,18 @@ export default function Home() {
         <div className="grid2">
           {kind === 'xfer' ? <>
             <AccountSelect value={acct} onChange={setAcct} kind="any" label="從" />
-            <AccountSelect value={toAcct} onChange={setToAcct} kind="any" label="到" />
+            <AccountSelect value={toAcct} onChange={setToAcct} kind="any" label="到" extra={[OTHER, '別人的帳戶（轉給別人）']} />
+            {toOther && <>
+              <label className="full">轉給誰（可省略）<input value={who} placeholder="例如 媽媽、房東、小美" onChange={e => setWho(e.target.value)} /></label>
+              <div className="full">
+                <span className="muted small">要算進花費嗎？</span>
+                <div className="chips">
+                  <button type="button" className="chip" aria-pressed={!xCount} onClick={() => setXCount(false)}>不算（還錢、代付、借人）</button>
+                  <button type="button" className="chip" aria-pressed={xCount} onClick={() => setXCount(true)}>算花費（給家用、房租、送禮）</button>
+                </div>
+                {xCount && <select value={cat} onChange={e => setCat(e.target.value)} aria-label="分類" style={{ marginTop: 6 }}>{D.cats.map(c => <option key={c}>{c}</option>)}</select>}
+              </div>
+            </>}
           </> : <>
             <label>項目（可省略）<input value={name} placeholder={kind === 'inc' ? '薪水' : '午餐'} onChange={e => setName(e.target.value)} onBlur={() => { if (kind === 'exp' && !recId && name.length > 1) { const g = guessCat(name); if (g !== '其他') setCat(g); } }} /></label>
             <AccountSelect value={acct} onChange={setAcct} kind={kind === 'inc' ? 'inc' : 'exp'} />
@@ -156,7 +172,7 @@ export default function Home() {
         </div>
         <button className="pri block">{kind === 'xfer' ? '記錄轉帳' : '加入'}</button>
         {kind === 'inc' && <div className="row" style={{ marginTop: 8 }}><PayslipButton /></div>}
-        {kind === 'xfer' && <p className="note">轉帳只是錢換地方放，不算花費，不會扣每日預算。</p>}
+        {kind === 'xfer' && <p className="note">{toOther ? (xCount ? '會從帳戶扣錢，也算進今天的花費。' : '會從帳戶扣錢，但不算花費、不扣每日預算（會顯示在明細的「不計入」）。') : '自己的帳戶之間轉來轉去，不算花費，不會扣每日預算。轉給別人請在「到」選「別人的帳戶」。'}</p>}
       </form>
 
       <section className="card">
