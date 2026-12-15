@@ -9,6 +9,7 @@ import { AccountSelect, DayBudgetModal } from './Pickers';
 import { SalaryPlan } from './Salary';
 import { PayslipButton } from './PayslipImport';
 import { CarrierScreen } from './Carrier';
+import { Piggy } from './Piggy';
 
 export default function Home() {
   const D = useData(); const run = useAsync(); const toast = useToast();
@@ -76,7 +77,8 @@ export default function Home() {
   return (
     <div className="stack-l">
       <section className={'hero' + (left < 0 ? ' over' : '')}>
-        <div className="hero-k">{left >= 0 ? '今天還可以花（今日預算 − 已花）' : '今天已超支'}</div>
+        <Piggy ratio={td.budget ? td.spent / td.budget : td.spent ? 2 : 0} over={left < 0} />
+        <div className="hero-k">{left >= 0 ? '今天還可以花' : '今天已超支'}</div>
         <div className="hero-v">{nt(left)}</div>
         <div className="meter"><i style={{ width: pct + '%' }} /></div>
         <div className="hero-trio">
