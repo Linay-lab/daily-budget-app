@@ -6,7 +6,7 @@ import { SalaryPlan } from './Salary';
 import { PayslipButton } from './PayslipImport';
 import { BudgetTable } from './CatRealloc';
 import { Modal } from './ui';
-import { useData } from '@/lib/store';
+import { useData, clearCache } from '@/lib/store';
 import { sb } from '@/lib/supabase';
 import { MonthNav, useAsync, useToast } from './ui';
 
@@ -153,7 +153,7 @@ export default function Settings({ email }: { email: string }) {
         <form className="row" style={{ marginTop: 10 }} onSubmit={async e => { e.preventDefault(); e.stopPropagation(); if (npw.length < 6) { toast('密碼至少 6 個字'); return; } if (await run(async () => { const { error } = await sb().auth.updateUser({ password: npw }); if (error) throw error; }, '密碼已設定')) setNpw(''); }}>
           <input className="grow" type="password" autoComplete="new-password" minLength={6} placeholder="至少 6 個字" value={npw} onChange={e => setNpw(e.target.value)} /><button className="pri">儲存</button>
         </form>
-        <div className="row between"><span className="muted">{email}</span><button onClick={() => sb().auth.signOut()}>登出</button></div>
+        <div className="row between"><span className="muted">{email}</span><button onClick={() => { clearCache(); sb().auth.signOut(); }}>登出</button></div>
       </details>
 
       <DayBudgetModal date={editDay} onClose={() => setEditDay(null)} />

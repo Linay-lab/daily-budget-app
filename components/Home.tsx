@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import jsQR from 'jsqr';
-import { START_DATE, START_TS, addDays, shiftMonth, colorFor, Kind, Tx, categoryTotals, guessCat, nt, num, parseInvoiceQr, planMonth, fixedTotal, QrInvoice, parseQuick } from '@/lib/logic';
+import { START_DATE, START_TS, addDays, shiftMonth, colorFor, Kind, Tx, categoryTotals, guessCat, nt, num, parseInvoiceQr, planMonth, fixedTotal, QrInvoice } from '@/lib/logic';
 import { useData } from '@/lib/store';
 import { Modal, Seg, useAsync, useToast } from './ui';
 import { EditTx, TxRow } from './TxList';
@@ -117,7 +117,7 @@ export default function Home() {
       {mb === 0 && <button type="button" className="warnrow over" style={{ border: 0, textAlign: 'left' }} onClick={() => { location.hash = 'settings'; }}>本月預算目前是 0，所以今天的額度也是 0。點這裡去設定。</button>}
 
       {limits.length > 0 && (
-        <details className="card fold catprog" open={limits.some(x => x.s >= x.b * 0.8)}>
+        <details className="card fold catprog">
           <summary><span>分類預算</span><small>{limits.filter(x => x.s >= x.b).length ? `${limits.filter(x => x.s >= x.b).length} 類已超支` : limits.filter(x => x.s >= x.b * 0.8).length ? `${limits.filter(x => x.s >= x.b * 0.8).length} 類快用完` : '都還在範圍內'}</small></summary>
           <ul className="plain">{limits.map(x => { const r = x.s / x.b; return (
             <li key={x.c} className={'cp ' + (r >= 1 ? 'red' : r >= 0.8 ? 'yel' : 'grn')}>
@@ -130,7 +130,6 @@ export default function Home() {
       )}
       {projSpent > 0 && <p className="muted small" style={{ margin: '-4px 4px 0' }}>本月專案花費 {nt(projSpent)}（不扣每日預算）</p>}
 
-      <QuickAdd proj={proj} setProj={setProj} />
 
       <div className="row two">
         <button className="big-btn" onClick={() => setShowBar(true)}><span className="ic">▥</span>出示載具條碼</button>
@@ -263,48 +262,3 @@ function PendRow({ t }: { t: Tx }) {
   );
 }
 
-/** 快速記帳：一行「午餐 150」直接記；下面是常記的項目，按一下就記 */
-function QuickAdd({ proj, setProj }: { proj: string; setProj: (v: string) => void }) {
-  const D = useData(); const run = useAsync(); const toast = useToast();
-  const [txt, setTxt] = useState('');
-  const manual = useMemo(() => D.txs.filter(t => t.kind === 'exp' && t.source === 'manual' && !t.recurring_id && t.name && t.date >= addDays(D.today, -60))
-    .sort((a, b) => (b.date + (b.created_at || '')).localeCompare(a.date + (a.created_at || ''))), [D.txs, D.today]);
-  const lastAcct = () => { try { const v = localStorage.getItem('budget-last-exp'); return v && D.accounts.some(a => a.id === v) ? v : null; } catch { return null; } };
-  const tpls = useMemo(() => {
-    const m = new Map<string, { t: Tx; n: number }>();
-    for (const t of manual) { const k = `${t.name}|${t.amount}|${t.category}|${t.account_id}`; const e = m.get(k); if (e) e.n++; else m.set(k, { t, n: 1 }); }
-    const freq = [...m.values()].filter(x => x.n >= 2).sort((a, b) => b.n - a.n).slice(0, 6).map(x => x.t);
-    const last = manual[0]; return last && !freq.some(t => t.name === last.name && t.amount === last.amount) ? [last, ...freq.slice(0, 5)] : freq;
-  }, [manual]);
-
-  async function save(row: Partial<Tx>) {
-    if (proj.trim() && row.kind === 'exp') row.project = proj.trim();
-    let made: Tx | null = null;
-    const ok = await run(async () => { made = await D.addTx(row); });
-    if (ok && made) { const m: Tx = made; toast(`已記 ${row.name} ${num(row.amount || 0)}${row.kind === 'exp' ? '（' + row.category + '）' : ''}`, () => run(async () => { await D.deleteTxs([m.id]); }, '已取消這筆')); }
-    return ok;
-  }
-  async function submit(e: React.FormEvent) {
-    e.preventDefault(); e.stopPropagation();
-    const p = parseQuick(txt); if (!p) { toast('格式：項目 金額，例如「午餐 150」；收入前面加 +'); return; }
-    const same = manual.find(t => t.name === p.name);
-    const row: Partial<Tx> = p.inc
-      ? { date: D.today, amount: p.amount, name: p.name || '收入', category: '收入', kind: 'inc', source: 'manual', account_id: D.accounts.find(a => a.type === 'bank')?.id || null }
-      : { date: D.today, amount: p.amount, name: p.name || '支出', category: same?.category || guessCat(p.name), kind: 'exp', source: 'manual', account_id: same?.account_id || lastAcct() };
-    if (await save(row)) setTxt('');
-  }
-  return (
-    <section className="card quick">
-      <form className="row" style={{ gap: 8 }} onSubmit={submit}>
-        <input className="grow" value={txt} onChange={e => setTxt(e.target.value)} placeholder="快速記：午餐 150" aria-label="快速記帳" enterKeyHint="done" />
-        <button className="pri">記</button>
-      </form>
-      {proj && <p className="muted small" style={{ margin: '6px 0 0' }}>專案：{proj}（不扣每日預算）<button type="button" className="link" onClick={() => setProj('')}>結束</button></p>}
-      {tpls.length > 0 && <div className="chips" style={{ marginTop: 8 }}>
-        {tpls.map((t, i) => <button type="button" key={t.id} className="chip" onClick={() => save({ date: D.today, amount: t.amount, name: t.name, category: t.category, account_id: t.account_id, kind: 'exp', source: 'manual' })}>
-          {i === 0 && t === manual[0] ? '↻ ' : ''}{t.name} {num(t.amount)}</button>)}
-      </div>}
-      <p className="note" style={{ marginTop: 6 }}>分類和付款方式會照你以前同名的紀錄自動帶入，記錯可以按「復原」或在明細改。{tpls.length > 0 && '下面是最近常記的，按一下就記今天一筆（↻＝上一筆）。'}</p>
-    </section>
-  );
-}

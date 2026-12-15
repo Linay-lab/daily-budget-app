@@ -70,9 +70,18 @@ function firstSetup() {
   return setupOnce;
 }
 
-export function DataProvider({ children }: { children: ReactNode }) {
-  const [d, setD] = useState<Data>(empty);
-  const [loading, setLoading] = useState(true);
+// 上次的資料存在手機裡，打開 App 先顯示，背景再同步最新資料（登出時清掉）
+const cacheKey = (uid: string) => `budget-cache:${uid}`;
+export const clearCache = () => { try { Object.keys(localStorage).filter(k => k.startsWith('budget-cache:')).forEach(k => localStorage.removeItem(k)); } catch { /* */ } };
+function readCache(uid?: string): Data | null {
+  if (!uid || typeof window === 'undefined') return null;
+  try { const v = localStorage.getItem(cacheKey(uid)); return v ? JSON.parse(v) : null; } catch { return null; }
+}
+
+export function DataProvider({ children, uid }: { children: ReactNode; uid?: string }) {
+  const [cached] = useState(() => readCache(uid));
+  const [d, setD] = useState<Data>(cached || empty);
+  const [loading, setLoading] = useState(!cached);
   const [error, setError] = useState<string | null>(null);
   const [today, setToday] = useState(ymd(new Date()));
   const posting = useRef(false);
@@ -80,17 +89,19 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const reload = useCallback(async () => {
     try {
       const s = sb();
-      const txs: Tx[] = [];
-      for (let from = 0; ; from += 1000) {
-        const { data, error } = await s.from('transactions').select('*').order('date').order('created_at').range(from, from + 999);
-        fail(error); txs.push(...(data as Tx[]).map(t => ({ ...t, amount: Number(t.amount) })));
-        if (!data || data.length < 1000) break;
-      }
-      let [p, a, r, rc, mb, ov, cb] = await Promise.all([
-        s.from('profiles').select('*').maybeSingle(), s.from('accounts').select('*').order('created_at'),
+      // 紀錄和設定同時抓，不要一個等一個
+      const page = (from: number) => s.from('transactions').select('*').order('date').order('created_at').range(from, from + 999);
+      let [t0, p, a, r, rc, mb, ov, cb] = await Promise.all([
+        page(0), s.from('profiles').select('*').maybeSingle(), s.from('accounts').select('*').order('created_at'),
         s.from('rules').select('*'), s.from('recurring').select('*'), s.from('month_budgets').select('*'),
         s.from('day_overrides').select('*'), s.from('category_budgets').select('*'),
       ]);
+      fail(t0.error);
+      const txs: Tx[] = (t0.data as Tx[]).map(t => ({ ...t, amount: Number(t.amount) }));
+      for (let from = 1000, last = t0.data?.length || 0; last === 1000; from += 1000) {
+        const { data, error } = await page(from); fail(error);
+        txs.push(...(data as Tx[]).map(t => ({ ...t, amount: Number(t.amount) }))); last = data?.length || 0;
+      }
       for (const x of [p, a, r, rc, mb, ov, cb]) fail(x.error);
       // 第一次登入：建立設定與一個現金帳戶（不在 auth.users 加觸發器，避免影響同專案的其他 App）
       if (!p.data) {
@@ -111,17 +122,24 @@ export function DataProvider({ children }: { children: ReactNode }) {
         a = await s.from('accounts').select('*').order('created_at'); fail(a.error);
       }
       const map = (rows: any[], k: string) => Object.fromEntries((rows || []).map(x => [x[k], Number(x.amount)]));
-      setD({
+      const next: Data = {
         profile: p.data as Profile, accounts: sortAccounts((a.data as Account[]).map(x => ({ ...x, base: Number(x.base) })), map(mb.data!, 'month')), txs,
         rules: r.data as Rule[], recurring: (rc.data as Recurring[]).map(x => ({ ...x, amount: Number(x.amount) })),
         monthBudgets: map(mb.data!, 'month'), overrides: map(ov.data!, 'date'), catBudgets: map(cb.data!, 'category'),
-      });
+      };
+      setD(next);
       setError(null);
     } catch (e: any) { setError(e.message || '讀取失敗'); }
     setLoading(false);
-  }, []);
+  }, [uid]);
 
   useEffect(() => { reload(); }, [reload]);
+  // 資料有變就存一份到手機，下次打開馬上顯示
+  useEffect(() => {
+    if (!uid || !d.profile) return;
+    const t = setTimeout(() => { try { localStorage.setItem(cacheKey(uid), JSON.stringify(d)); } catch { /* 空間不夠就不存 */ } }, 800);
+    return () => clearTimeout(t);
+  }, [d, uid]);
   // 回到 App 時重新整理（抓自動入帳的新紀錄、跨日）
   useEffect(() => {
     const on = () => { if (document.visibilityState === 'visible') { setToday(ymd(new Date())); reload(); } };

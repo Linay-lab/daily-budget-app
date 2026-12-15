@@ -27,7 +27,7 @@ export default function Page() {
   if (cfgErr) return <main className="center-page"><div className="card"><h1>尚未設定</h1><p>{cfgErr}</p><p className="note">請依 README 設定 Supabase 環境變數。</p></div></main>;
   if (session === undefined) return <main className="center-page"><p className="muted">載入中…</p></main>;
   if (!session) return <Login />;
-  return <ToastProvider><DataProvider key={session.user.id}><Shell email={session.user.email || ''} /></DataProvider></ToastProvider>;
+  return <ToastProvider><DataProvider key={session.user.id} uid={session.user.id}><Shell email={session.user.email || ''} /></DataProvider></ToastProvider>;
 }
 
 function todayTitle() { const d = new Date(); return `${d.getMonth() + 1} 月 ${d.getDate()} 日（${'日一二三四五六'[d.getDay()]}）`; }
