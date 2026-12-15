@@ -10,6 +10,7 @@ import Stats from '@/components/Stats';
 import Accounts from '@/components/Accounts';
 import Settings from '@/components/Settings';
 import { LoginV2 as Login } from '@/components/Login';
+import { hideSplash } from '@/lib/mascot';
 
 const TABS = [['home', '今天', 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'], ['records', '消費明細', 'M4 6h16M4 12h16M4 18h10'], ['stats', '統計', 'M5 20V10M12 20V4M19 20v-7'], ['accounts', '帳戶', 'M3 7h18v12H3zM3 11h18M7 15h3'], ['settings', '設定', 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 12h2M18 12h2M12 4v2M12 18v2']] as const;
 type Tab = typeof TABS[number][0];
@@ -24,6 +25,7 @@ export default function Page() {
     const { data: sub } = s.auth.onAuthStateChange((_e, ss) => setSession(ss));
     return () => sub.subscription.unsubscribe();
   }, []);
+  useEffect(() => { if (cfgErr || session === null) hideSplash(); }, [cfgErr, session]);
   if (cfgErr) return <main className="center-page"><div className="card"><h1>尚未設定</h1><p>{cfgErr}</p><p className="note">請依 README 設定 Supabase 環境變數。</p></div></main>;
   if (session === undefined) return <main className="center-page"><p className="muted">載入中…</p></main>;
   if (!session) return <Login />;
@@ -34,6 +36,7 @@ function todayTitle() { const d = new Date(); return `${d.getMonth() + 1} 月 ${
 
 function Shell({ email }: { email: string }) {
   const D = useData();
+  useEffect(() => { if (!D.loading) hideSplash(); }, [D.loading]);
   const [tab, setTab] = useState<Tab>('home');
   useEffect(() => {
     const h = location.hash.slice(1) as Tab; if (TABS.some(t => t[0] === h)) setTab(h);
