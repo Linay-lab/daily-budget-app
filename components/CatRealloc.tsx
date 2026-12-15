@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { CATS, addDays, colorFor, counted, num } from '@/lib/logic';
+import { CATS, addDays, colorFor, counted, num, recurOff } from '@/lib/logic';
 import { useData } from '@/lib/store';
 import { MonthNav, useAsync, useToast } from './ui';
 
@@ -14,14 +14,14 @@ export function BudgetTable() {
   // 固定支出：帶入該月金額（已入帳的用實際金額），都可以直接改
   const fixedRows = useMemo(() => D.recurring.filter(r => r.active || D.txs.some(t => t.recurring_id === r.id && t.date.startsWith(ym))).map(r => {
     const tx = D.txs.find(t => t.recurring_id === r.id && t.date.startsWith(ym));
-    const skipped = MB[`cfg:skip:${r.id}:${ym}`] != null && !tx;
+    const off = recurOff(MB, r.id, ym) && !tx; const skipped = (MB[`cfg:skip:${r.id}:${ym}`] != null || off) && !tx;
     const amt = tx ? (counted(tx) ? Number(tx.amount) : 0) : skipped ? 0 : Number(MB[`cfg:ramt:${r.id}:${ym}`] ?? r.amount);
-    return { r, tx, skipped, amt };
+    return { r, tx, skipped, off, amt };
   }), [D.recurring, D.txs, MB, ym]);
 
   // 實際花費：從第一筆紀錄開始算（最多 90 天），不含固定支出、不計入的
   const { spent, days } = useMemo(() => {
-    const daily = D.txs.filter(t => t.kind === 'exp' && counted(t) && t.source !== 'recurring' && t.date <= D.today);
+    const daily = D.txs.filter(t => t.kind === 'exp' && counted(t) && t.source !== 'recurring' && !t.project && t.date <= D.today);
     const first = daily.reduce((m, t) => (t.date < m ? t.date : m), D.today);
     const from = first < addDays(D.today, -89) ? addDays(D.today, -89) : first;
     const r: Record<string, number> = {};
@@ -92,7 +92,7 @@ export function BudgetTable() {
       <ul className="bt-list">
         {fixedRows.map(x => (
           <li key={x.r.id}>
-            <span className="bt-name"><span className="dot" style={{ background: colorFor(x.r.category) }} />{x.r.name}<small>{x.tx ? `${Number(ym.slice(5))}/${Number(x.tx.date.slice(8))} 已入帳，可改金額` : x.skipped ? '這個月不扣' : `每月 ${x.r.day_of_month} 日`}</small></span>
+            <span className="bt-name"><span className="dot" style={{ background: colorFor(x.r.category) }} />{x.r.name}<small>{x.tx ? `${Number(ym.slice(5))}/${Number(x.tx.date.slice(8))} 已入帳，可改金額` : x.off ? '雙月繳，這個月沒有' : x.skipped ? '這個月不扣' : `每月 ${x.r.day_of_month} 日`}</small></span>
             {x.skipped ? <b className="bt-fixed">{num(0)}</b>
               : <input type="number" inputMode="numeric" min="0" value={v.f[x.r.id] ?? ''} onChange={e => setV({ ...v, f: { ...v.f, [x.r.id]: e.target.value } })} aria-label={x.r.name + ' 本月金額'} />}
           </li>

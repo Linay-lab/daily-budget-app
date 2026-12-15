@@ -1,6 +1,6 @@
 'use client';
 import { useMemo, useState } from 'react';
-import { InvoiceRow, Tx, counted, findMatch, guessCat, nt, num, parseCarrierCsv, ruleFor } from '@/lib/logic';
+import { InvoiceRow, Tx, counted, findMatch, guessCat, nt, num, parseCarrierCsv, ruleFor, toCsv } from '@/lib/logic';
 import { useData } from '@/lib/store';
 import { Modal, MonthNav, useAsync } from './ui';
 import { EditTx, TxRow } from './TxList';
@@ -10,10 +10,18 @@ const WD = '日一二三四五六';
 
 export default function Records() {
   const D = useData();
+  const acc = (id?: string | null) => D.accounts.find(a => a.id === id)?.name || '';
+  const KIND: Record<string, string> = { exp: '支出', inc: '收入', xfer: '轉帳' };
+  const exportCsv = (rows: Tx[], file: string) => {
+    const csv = toCsv([['日期', '類型', '項目', '分類', '金額', '付款/帳戶', '轉入帳戶', '專案', '備註', '品項', '不計入', '來源'],
+      ...rows.map(t => [t.date, KIND[t.kind], t.name, t.kind === 'xfer' ? '' : t.category, t.amount, acc(t.account_id), acc(t.to_account_id), t.project, t.note, t.items, t.excluded ? '是' : '', t.source])]);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = file; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
   const [ym, setYm] = useState(D.today.slice(0, 7));
-  const [q, setQ] = useState(''); const [showX, setShowX] = useState(true);
+  const [q, setQ] = useState(''); const [showX, setShowX] = useState(true); const [pj, setPj] = useState('');
+  const projects = [...new Set(D.txs.map(t => t.project).filter(Boolean) as string[])];
   const [edit, setEdit] = useState<Tx | null>(null); const [imp, setImp] = useState(false);
-  const list = D.txs.filter(t => t.date.startsWith(ym) && (showX || !t.excluded) && (!q || (t.name + (t.items || '') + (t.category || '') + (t.note || '')).includes(q)))
+  const list = D.txs.filter(t => t.date.startsWith(ym) && (showX || !t.excluded) && (!pj || (pj === '-' ? !t.project : t.project === pj)) && (!q || (t.name + (t.items || '') + (t.category || '') + (t.note || '') + (t.project || '')).includes(q)))
     .sort((a, b) => b.date.localeCompare(a.date) || (b.created_at || '').localeCompare(a.created_at || ''));
   const groups = useMemo(() => { const g: [string, Tx[]][] = []; for (const t of list) { const last = g[g.length - 1]; if (last && last[0] === t.date) last[1].push(t); else g.push([t.date, [t]]); } return g; }, [list]);
   const total = list.filter(counted).reduce((s, t) => s + t.amount, 0);
@@ -23,6 +31,7 @@ export default function Records() {
       <div className="row between wrap"><MonthNav ym={ym} setYm={setYm} /><button className="pri" onClick={() => setImp(true)}>匯入載具發票</button></div>
       <div className="row wrap">
         <input className="grow" placeholder="搜尋店名、品項、分類、備註" value={q} onChange={e => setQ(e.target.value)} />
+        {projects.length > 0 && <select value={pj} onChange={e => setPj(e.target.value)} aria-label="專案" style={{ width: 'auto' }}><option value="">全部</option><option value="-">只看日常</option>{projects.map(p => <option key={p} value={p}>{p}</option>)}</select>}
         <label className="check"><input type="checkbox" checked={showX} onChange={e => setShowX(e.target.checked)} />顯示已排除</label>
       </div>
       <p className="muted">本月計入預算 <b className="ink">{nt(total)}</b> · {list.length} 筆</p>
@@ -35,6 +44,10 @@ export default function Records() {
           </section>
         );
       }) : <p className="empty card">這個月沒有符合的紀錄。</p>}
+      <div className="row wrap" style={{ gap: 8 }}>
+        <button type="button" onClick={() => exportCsv(list, `記帳_${ym}.csv`)}>匯出這個月（CSV）</button>
+        <button type="button" onClick={() => exportCsv(D.txs.slice().sort((a, b) => a.date.localeCompare(b.date)), `記帳_全部_${D.today}.csv`)}>匯出全部</button>
+      </div>
       <p className="note">「排除」= 不是自己要用的（例如幫人代買），不算進預算，但仍從付款帳戶扣款；「刪」= 整筆移除。規則可在「設定」自動處理。</p>
       <EditTx t={edit} onClose={() => setEdit(null)} />
       <ImportCarrier open={imp} onClose={() => setImp(false)} />

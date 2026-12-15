@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { CATS, Recurring, colorFor, num, planMonth, fixedTotal } from '@/lib/logic';
+import { CATS, Recurring, colorFor, num, planMonth, fixedTotal, recurOff, shiftMonth, ymNum } from '@/lib/logic';
 import { AccountSelect, DayBudgetModal } from './Pickers';
 import { SalaryPlan } from './Salary';
 import { PayslipButton } from './PayslipImport';
@@ -45,7 +45,7 @@ export default function Settings({ email }: { email: string }) {
         <ul className="plain">
           {D.recurring.map(r => (
             <li key={r.id} className="row between">
-              <span><b>{r.name}</b>{D.monthBudgets[`cfg:rvar:${r.id}`] ? <em className="tag">金額不固定</em> : null} <span className="muted">每月 {r.day_of_month} 日 · {r.category} · {D.accounts.find(a => a.id === r.account_id)?.name || '未指定付款'}</span></span>
+              <span><b>{r.name}</b>{D.monthBudgets[`cfg:rvar:${r.id}`] ? <em className="tag">金額不固定</em> : null} <span className="muted">{D.monthBudgets[`cfg:rint:${r.id}`] != null ? `每 2 個月（月均 ${num(Math.round(r.amount / 2))}）` : '每月'} {r.day_of_month} 日 · {r.category} · {D.accounts.find(a => a.id === r.account_id)?.name || '未指定付款'}</span></span>
               <span className="row"><b>{num(r.amount)}</b>
                 <button className="mini" onClick={() => setEditRec({ ...r })}>編輯</button>
                 <button className="mini" onClick={() => run(() => D.updateRecurring(r.id, { active: !r.active }))}>{r.active ? '暫停' : '啟用'}</button>
@@ -165,6 +165,15 @@ export default function Settings({ email }: { email: string }) {
           <label>分類<select value={editRec.category} onChange={e => setEditRec({ ...editRec, category: e.target.value })}>{[...new Set([...D.cats, editRec.category])].map(c => <option key={c}>{c}</option>)}</select></label>
           <div className="full"><AccountSelect value={editRec.account_id || ''} onChange={v => setEditRec({ ...editRec, account_id: v })} /></div>
           <label className="check full"><input type="checkbox" checked={!!D.monthBudgets[`cfg:rvar:${editRec.id}`]} onChange={e => run(() => D.setMonthBudget(`cfg:rvar:${editRec.id}`, e.target.checked ? 1 : null), e.target.checked ? '入帳後會在首頁提醒你確認金額' : '已改回固定金額')} />金額每月不固定（入帳後在首頁提醒我確認）</label>
+          {(() => { const k = `cfg:rint:${editRec.id}`; const on = D.monthBudgets[k] != null; const ym = D.today.slice(0, 7); const thisOn = on && !recurOff(D.monthBudgets, editRec.id, ym);
+            return <div className="full">
+              <label className="check"><input type="checkbox" checked={on} onChange={e => run(() => D.setMonthBudget(k, e.target.checked ? ymNum(ym) : null), e.target.checked ? '改成每 2 個月一次' : '改回每個月')} />每 2 個月繳一次（例如水費、電費）</label>
+              {on && <div className="chips" style={{ marginTop: 6 }}>
+                <button type="button" className="chip" aria-pressed={thisOn} onClick={() => run(() => D.setMonthBudget(k, ymNum(ym)), `${Number(ym.slice(5))} 月要繳`)}>{Number(ym.slice(5))} 月要繳</button>
+                <button type="button" className="chip" aria-pressed={!thisOn} onClick={() => run(() => D.setMonthBudget(k, ymNum(shiftMonth(ym, 1))), `${Number(shiftMonth(ym, 1).slice(5))} 月才繳`)}>{Number(shiftMonth(ym, 1).slice(5))} 月才繳</button>
+                <span className="muted small">月平均約 {num(Math.round(Number(editRec.amount) / 2))}</span>
+              </div>}
+            </div>; })()}
           <div className="full month-amt">
             <span className="muted small">只改某個月的金額（例如 12 月保險不一樣）</span>
             <div className="row">

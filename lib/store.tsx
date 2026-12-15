@@ -1,7 +1,7 @@
 'use client';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, ReactNode } from 'react';
 import { sb } from './supabase';
-import { Account, CATS, Recurring, Rule, START_DATE, START_TS, Tx, accountLedger, balance, dueRecurring, fixedTotal, ymd } from './logic';
+import { Account, CATS, Recurring, Rule, START_DATE, START_TS, Tx, accountLedger, balance, dueRecurring, fixedTotal, recurOff, ymd } from './logic';
 
 export type Profile = { id: string; monthly_budget: number; carrier_code: string | null; ingest_token: string };
 type Data = {
@@ -131,7 +131,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (loading || posting.current || !d.recurring.length) return;
     // 使用者刪掉的固定支出，當月不再自動補回
-    const due = dueRecurring(d.recurring, d.txs, today).filter(x => d.monthBudgets[`cfg:skip:${x.r.id}:${x.date.slice(0, 7)}`] == null); if (!due.length) return;
+    const due = dueRecurring(d.recurring, d.txs, today).filter(x => d.monthBudgets[`cfg:skip:${x.r.id}:${x.date.slice(0, 7)}`] == null && !recurOff(d.monthBudgets, x.r.id, x.date.slice(0, 7))); if (!due.length) return;
     posting.current = true;
     (async () => {
       for (const { r, date } of due) {

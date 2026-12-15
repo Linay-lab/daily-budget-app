@@ -6,7 +6,7 @@ export type Tx = {
   id: string; date: string; amount: number; name: string; items?: string | null; note?: string | null;
   category?: string | null; account_id?: string | null; to_account_id?: string | null;
   kind: Kind; source: Source; invoice_no?: string | null; excluded: boolean;
-  recurring_id?: string | null; created_at?: string;
+  recurring_id?: string | null; created_at?: string; project?: string | null;
 };
 export type Account = { id: string; name: string; type: 'bank' | 'card' | 'cash'; base: number; base_date: string; base_ts: string };
 export type Rule = { id: string; keyword: string; action: 'exclude' | 'delete' };
@@ -22,7 +22,7 @@ const EXTRA_COLORS = ['#b9a1c9', '#9fb8a0', '#d4a373', '#8fa8c4', '#c99ab0', '#a
 export const colorFor = (c?: string | null) => { const k = c || '其他'; if (CAT_COLOR[k]) return CAT_COLOR[k]; let h = 0; for (const ch of k) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return EXTRA_COLORS[h % EXTRA_COLORS.length]; };
 export const ACC_TYPE: Record<string, string> = { cash: '現金／電子支付', card: '信用卡', bank: '銀行帳戶（轉帳／金融卡）' };
 const CATKW: [string, RegExp][] = [
-  ['超商', /統一超商|7-?ELEVEN|全家|萊爾富|OK超商|來來超商/i],
+  ['超商', /統一超商|7-?ELEVEN|7-?11|小七|全家|萊爾富|OK超商|來來超商/i],
   ['餐飲', /餐|食|麥當勞|肯德基|摩斯|咖啡|星巴克|路易莎|飲|茶|早餐|便當|麵|飯|鍋|壽司|漢堡|烘焙|麵包|Uber ?Eats|foodpanda/i],
   ['日用品', /全聯|家樂福|好市多|COSTCO|屈臣氏|康是美|寶雅|大潤發|美廉社/i],
   ['交通', /加油|中油|台塑石油|高鐵|台鐵|捷運|停車|計程車|Uber|悠遊卡|一卡通|iPASS/i],
@@ -47,7 +47,7 @@ export type DayPlan = { date: string; day: number; budget: number; spent: number
  *  固定支出（房租、訂閱）先從月預算扣掉，不算在某一天；今天之後的日子假設照預算花，所以未來每天的額度一致。 */
 export function planMonth(ym: string, monthBudget: number, txs: Tx[], overrides: Record<string, number>, opts: { today?: string; fixed?: number } = {}): DayPlan[] {
   const n = daysIn(ym); const spent = Array(n + 1).fill(0);
-  for (const t of txs) if (t.date.startsWith(ym) && counted(t) && t.source !== 'recurring') spent[Number(t.date.slice(8, 10))] += Number(t.amount);
+  for (const t of txs) if (t.date.startsWith(ym) && counted(t) && t.source !== 'recurring' && !t.project) spent[Number(t.date.slice(8, 10))] += Number(t.amount);
   const pool = monthBudget - (opts.fixed || 0);
   const out: DayPlan[] = []; let before = 0;
   for (let i = 1; i <= n; i++) {
@@ -69,7 +69,7 @@ export function planMonth(ym: string, monthBudget: number, txs: Tx[], overrides:
 export function fixedTotal(ym: string, txs: Tx[], recurring: Recurring[], today: string, mb: Record<string, number> = {}): number {
   let sum = 0;
   for (const t of txs) if (t.date.startsWith(ym) && t.source === 'recurring' && counted(t)) sum += Number(t.amount);
-  if (ym >= today.slice(0, 7)) for (const r of recurring) if (r.active && mb[`cfg:skip:${r.id}:${ym}`] == null && !txs.some(t => t.recurring_id === r.id && t.date.startsWith(ym))) sum += Number(mb[`cfg:ramt:${r.id}:${ym}`] ?? r.amount);
+  if (ym >= today.slice(0, 7)) for (const r of recurring) if (r.active && mb[`cfg:skip:${r.id}:${ym}`] == null && !recurOff(mb, r.id, ym) && !txs.some(t => t.recurring_id === r.id && t.date.startsWith(ym))) sum += Number(mb[`cfg:ramt:${r.id}:${ym}`] ?? r.amount);
   return sum;
 }
 
@@ -98,10 +98,10 @@ export function balance(a: Account, txs: Tx[]): number {
   return accountLedger(a, txs).reduce((b, r) => b + (r.counted ? r.delta : 0), Number(a.base));
 }
 
-/** noFixed = 不算固定支出（分類預算只管日常花費，固定支出已先從月預算扣掉） */
+/** noFixed = 只算日常花費：不算固定支出（已先從月預算扣掉）、也不算專案（例如旅遊） */
 export function categoryTotals(ym: string, txs: Tx[], noFixed = false): Record<string, number> {
   const r: Record<string, number> = {};
-  for (const t of txs) if (t.date.startsWith(ym) && counted(t) && !(noFixed && t.source === 'recurring')) { const c = t.category || '其他'; r[c] = (r[c] || 0) + Number(t.amount); }
+  for (const t of txs) if (t.date.startsWith(ym) && counted(t) && !(noFixed && (t.source === 'recurring' || t.project))) { const c = t.category || '其他'; r[c] = (r[c] || 0) + Number(t.amount); }
   return r;
 }
 
@@ -198,4 +198,29 @@ export function dueRecurring(list: Recurring[], txs: Tx[], today: string): { r: 
     out.push({ r, date });
   }
   return out;
+}
+
+/** 雙月繳的固定支出：cfg:rint:<id> 存起算月份（YYYYMM），和它差奇數個月的月份不扣 */
+export function recurOff(mb: Record<string, number>, id: string, ym: string): boolean {
+  const a = mb[`cfg:rint:${id}`]; if (a == null) return false;
+  const m = Number(ym.slice(0, 4)) * 12 + Number(ym.slice(5, 7)), am = Math.floor(a / 100) * 12 + (a % 100);
+  return Math.abs(m - am) % 2 === 1;
+}
+export const ymNum = (ym: string) => Number(ym.slice(0, 4)) * 100 + Number(ym.slice(5, 7));
+
+/** 快速記帳：「午餐 150」「捷運 30.5」「+薪水 30000」→ 項目、金額、是否收入 */
+export function parseQuick(text: string): { name: string; amount: number; inc: boolean } | null {
+  let t = text.trim().replace(/[，,]/g, ''); if (!t) return null;
+  const inc = /^[+＋]/.test(t); if (inc) t = t.slice(1).trim();
+  const m = t.match(/^(.*?)(\d+(?:\.\d+)?)(\D*)$/); // 取最後一個數字當金額（「7-11 50」→ 7-11、50）
+  if (!m) return null;
+  const amount = Math.round(Number(m[2])); if (!(amount > 0)) return null;
+  const name = [m[1].replace(/[$＄]\s*$/, ''), m[3].replace(/^\s*(元|塊)/, '')].map(x => x.trim()).filter(Boolean).join(' ');
+  return { name, amount, inc };
+}
+
+/** 匯出 CSV（加 BOM，Excel 開中文不會亂碼） */
+export function toCsv(rows: (string | number | null | undefined)[][]): string {
+  const esc = (v: string | number | null | undefined) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  return '\ufeff' + rows.map(r => r.map(esc).join(',')).join('\r\n');
 }

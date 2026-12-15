@@ -16,7 +16,7 @@ export function TxRow({ t, onEdit }: { t: Tx; onEdit: (t: Tx) => void }) {
     <li className={'tx' + (t.excluded ? ' x' : '')}>
       <span className="dot" style={{ background: t.kind === 'exp' ? colorFor(t.category) : t.kind === 'inc' ? '#8fa392' : '#8e8e93' }} />
       <button className="tx-main" onClick={() => onEdit(t)}>
-        <span className="tx-name">{t.name || '(未命名)'}{SRC[t.source] && <em className="tag">{SRC[t.source]}</em>}{t.excluded && <em className="tag warn">已排除</em>}</span>
+        <span className="tx-name">{t.name || '(未命名)'}{SRC[t.source] && <em className="tag">{SRC[t.source]}</em>}{t.project && <em className="tag proj">{t.project}</em>}{t.excluded && <em className="tag warn">已排除</em>}</span>
         <span className="tx-sub">{sub}{t.items ? ' · ' + t.items.slice(0, 30) : ''}</span>{t.note && <span className="tx-note">備註：{t.note}</span>}
       </button>
       <span className={'amt' + (t.kind === 'inc' ? ' inc' : '')}>{t.kind === 'inc' ? '+' : t.kind === 'xfer' ? '⇄' : ''}{num(t.amount)}</span>
@@ -36,7 +36,7 @@ export function EditTx({ t, onClose }: { t: Tx | null; onClose: () => void }) {
   const set = (p: Partial<Tx>) => setF({ ...f, ...p });
   return (
     <Modal title="編輯紀錄" open onClose={onClose}>
-      <form className="grid2" onSubmit={async e => { e.preventDefault(); e.stopPropagation(); const amount = Number(amtTxt); if (!(amount > 0)) return; if (await run(() => updateTx(t.id, { amount, name: f.name, note: (f.note || '').trim() || null, date: f.date, category: f.category, account_id: f.account_id || null, to_account_id: f.to_account_id || null }), '已更新')) onClose(); }}>
+      <form className="grid2" onSubmit={async e => { e.preventDefault(); e.stopPropagation(); const amount = Number(amtTxt); if (!(amount > 0)) return; if (await run(() => updateTx(t.id, { amount, name: f.name, note: (f.note || '').trim() || null, date: f.date, category: f.category, account_id: f.account_id || null, to_account_id: f.to_account_id || null, ...(t.kind === 'exp' ? { project: (f.project || '').trim() || null } : {}) }), '已更新')) onClose(); }}>
         <label>金額<input type="number" inputMode="numeric" value={amtTxt} onChange={e => setAmtTxt(e.target.value)} /></label>
         <label>日期<input type="date" value={f.date} onChange={e => set({ date: e.target.value })} /></label>
         <label className="full">項目<input value={f.name} onChange={e => set({ name: e.target.value })} /></label>
@@ -46,6 +46,7 @@ export function EditTx({ t, onClose }: { t: Tx | null; onClose: () => void }) {
           ? <AccountSelect value={f.account_id || ''} onChange={v => set({ account_id: v })} kind="any" label="錢從哪裡出去" />
           : <AccountSelect value={f.account_id || ''} onChange={v => set({ account_id: v })} kind={t.kind === 'inc' ? 'inc' : 'exp'} />}
         {t.kind === 'xfer' && <AccountSelect value={f.to_account_id || ''} onChange={v => set({ to_account_id: v })} kind="any" label="錢進到哪裡（領現金選「現金」）" />}
+        {t.kind === 'exp' && <label className="full">專案（可省略，專案花費不扣每日預算）<input value={f.project || ''} placeholder="例如 日本旅遊" onChange={e => set({ project: e.target.value })} /></label>}
         {t.items && <p className="note full">品項：{t.items}</p>}
         <div className="full row end"><button type="button" onClick={onClose}>取消</button><button className="pri">儲存</button></div>
       </form>
