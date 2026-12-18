@@ -89,8 +89,8 @@ export default function Accounts() {
           e.preventDefault(); e.stopPropagation(); const n = Math.round(Number(payAmt) || 0); const rb = Math.round(Number(payReb) || 0);
           if (!payFrom || n <= 0) return;
           if (await run(async () => {
-            // 回饋折抵記成信用卡的收入（算進本月收入），實繳金額記成轉帳
-            if (rb > 0) await D.addTx({ date: payDate || D.today, amount: rb, name: `${pay.name}回饋`, category: '收入', account_id: pay.id, kind: 'inc', source: 'manual' });
+            // 回饋折抵：只讓信用卡應繳變少，標成「不計入」，不算收入（錢沒有真的增加）；實繳金額記成轉帳
+            if (rb > 0) await D.addTx({ date: payDate || D.today, amount: rb, name: `${pay.name}回饋`, category: '收入', account_id: pay.id, kind: 'inc', source: 'manual', excluded: true, note: '帳單回饋折抵，不算收入' });
             await D.addTx({ date: payDate || D.today, amount: n, name: `繳${pay.name}`, category: null, account_id: payFrom, to_account_id: pay.id, kind: 'xfer', source: 'manual' });
           }, rb > 0 ? `已記錄繳卡費 ${n}＋回饋折抵 ${rb}` : '已記錄繳卡費')) {
             try { localStorage.setItem('budget-cardpay-from', payFrom); } catch { /* */ } setPay(null);
