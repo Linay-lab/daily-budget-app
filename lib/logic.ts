@@ -226,7 +226,7 @@ export function toCsv(rows: (string | number | null | undefined)[][]): string {
 }
 
 /** 信用卡帳單：cfg:cstmt:<id> 結帳日、cfg:cdue:<id> 繳款截止日（每月幾號） */
-export type CardBill = { cut: string; due: string; bill: number; paid: number; left: number; nextCut: string; dueIn: number };
+export type CardBill = { cut: string; due: string; bill: number; paid: number; left: number; nextCut: string; dueIn: number; rebate: number; rebateDone: boolean };
 const dayIn = (ym: string, d: number) => { const [y, m] = ym.split('-').map(Number); const last = new Date(y, m, 0).getDate(); return `${ym}-${String(Math.min(d, last)).padStart(2, '0')}`; };
 export function cardBill(a: Account, txs: Tx[], mb: Record<string, number>, today: string): CardBill | null {
   const s = mb[`cfg:cstmt:${a.id}`], d = mb[`cfg:cdue:${a.id}`];
@@ -234,13 +234,19 @@ export function cardBill(a: Account, txs: Tx[], mb: Record<string, number>, toda
   const ym = today.slice(0, 7);
   const cut = dayIn(ym, s) <= today ? dayIn(ym, s) : dayIn(shiftMonth(ym, -1), s);
   const due = dayIn(d > s ? cut.slice(0, 7) : shiftMonth(cut.slice(0, 7), 1), d);
-  let owedAtCut = -Number(a.base), paid = 0;
+  // 現金回饋（cfg:creb:<id> = 回饋% ×100）：這期每筆消費各自 ×回饋率、去掉小數後加總，從帳單直接折抵
+  const rate = (mb[`cfg:creb:${a.id}`] || 0) / 10000;
+  const prevCut = dayIn(shiftMonth(cut.slice(0, 7), -1), s);
+  let owedAtCut = -Number(a.base), paid = 0, rebate = 0, rebateDone = false;
   for (const r of accountLedger(a, txs)) {
     if (!r.counted) continue;
-    if (r.t.date <= cut) owedAtCut -= r.delta; else if (r.delta > 0) paid += r.delta;
+    if (r.t.date <= cut) {
+      owedAtCut -= r.delta;
+      if (rate && r.t.kind === 'exp' && r.t.account_id === a.id && r.t.date > prevCut) rebate += Math.floor(Number(r.t.amount) * rate + 1e-9);
+    } else if (r.delta > 0) { paid += r.delta; if (r.t.kind === 'inc' && /回饋/.test(r.t.name)) rebateDone = true; }
   }
   const bill = Math.max(0, Math.round(owedAtCut));
-  const left = Math.max(0, Math.round(bill - paid));
+  const left = Math.max(0, Math.round(bill - paid - (rebateDone ? 0 : rebate)));
   const dueIn = Math.round((new Date(due + 'T00:00').getTime() - new Date(today + 'T00:00').getTime()) / 864e5);
-  return { cut, due, bill, paid: Math.round(paid), left, nextCut: dayIn(shiftMonth(cut.slice(0, 7), 1), s), dueIn };
+  return { cut, due, bill, paid: Math.round(paid), left, nextCut: dayIn(shiftMonth(cut.slice(0, 7), 1), s), dueIn, rebate, rebateDone };
 }
