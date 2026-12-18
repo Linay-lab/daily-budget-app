@@ -6,6 +6,7 @@ import { SalaryPlan } from './Salary';
 import { PayslipButton } from './PayslipImport';
 import { BudgetTable } from './CatRealloc';
 import { MascotSetting } from './MascotSetting';
+import { RemindSetting } from './RemindSetting';
 import { Modal } from './ui';
 import { useData, clearCache } from '@/lib/store';
 import { sb } from '@/lib/supabase';
@@ -146,6 +147,11 @@ export default function Settings({ email }: { email: string }) {
         <form className="row" onSubmit={e => { e.preventDefault(); if (/^\/[0-9A-Z.+\-]{7}$/.test(code)) run(() => D.saveProfile({ carrier_code: code }), '已儲存'); else toast('格式應為 / 加 7 碼'); }}>
           <input className="grow" value={code} onChange={e => setCode(e.target.value.toUpperCase())} placeholder="/ABC+123" /><button>儲存</button>
         </form>
+      </details>
+
+      <details className="card fold">
+        <summary><span>記帳提醒</span><small>每天固定時間跳通知</small></summary>
+        <RemindSetting />
       </details>
 
       <details className="card fold">
