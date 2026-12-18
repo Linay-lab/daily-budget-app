@@ -224,3 +224,23 @@ export function toCsv(rows: (string | number | null | undefined)[][]): string {
   const esc = (v: string | number | null | undefined) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   return '\ufeff' + rows.map(r => r.map(esc).join(',')).join('\r\n');
 }
+
+/** 信用卡帳單：cfg:cstmt:<id> 結帳日、cfg:cdue:<id> 繳款截止日（每月幾號） */
+export type CardBill = { cut: string; due: string; bill: number; paid: number; left: number; nextCut: string; dueIn: number };
+const dayIn = (ym: string, d: number) => { const [y, m] = ym.split('-').map(Number); const last = new Date(y, m, 0).getDate(); return `${ym}-${String(Math.min(d, last)).padStart(2, '0')}`; };
+export function cardBill(a: Account, txs: Tx[], mb: Record<string, number>, today: string): CardBill | null {
+  const s = mb[`cfg:cstmt:${a.id}`], d = mb[`cfg:cdue:${a.id}`];
+  if (a.type !== 'card' || !s || !d) return null;
+  const ym = today.slice(0, 7);
+  const cut = dayIn(ym, s) <= today ? dayIn(ym, s) : dayIn(shiftMonth(ym, -1), s);
+  const due = dayIn(d > s ? cut.slice(0, 7) : shiftMonth(cut.slice(0, 7), 1), d);
+  let owedAtCut = -Number(a.base), paid = 0;
+  for (const r of accountLedger(a, txs)) {
+    if (!r.counted) continue;
+    if (r.t.date <= cut) owedAtCut -= r.delta; else if (r.delta > 0) paid += r.delta;
+  }
+  const bill = Math.max(0, Math.round(owedAtCut));
+  const left = Math.max(0, Math.round(bill - paid));
+  const dueIn = Math.round((new Date(due + 'T00:00').getTime() - new Date(today + 'T00:00').getTime()) / 864e5);
+  return { cut, due, bill, paid: Math.round(paid), left, nextCut: dayIn(shiftMonth(cut.slice(0, 7), 1), s), dueIn };
+}

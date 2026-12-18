@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Account, START_DATE, START_TS, accountLedger, balance, nt, num } from '@/lib/logic';
+import { Account, START_DATE, START_TS, accountLedger, balance, cardBill, nt, num } from '@/lib/logic';
 import { useData } from '@/lib/store';
 import { Modal, Seg, useAsync } from './ui';
 
@@ -20,11 +20,15 @@ export default function Accounts() {
   const [sorting, setSorting] = useState(false);
   const [fix, setFix] = useState<Account | null>(null); const [fixVal, setFixVal] = useState(''); const [fixMode, setFixMode] = useState<'spent' | 'adjust'>('spent');
   const [adding, setAdding] = useState(false);
+  const [eStmt, setEStmt] = useState(''); const [eDue, setEDue] = useState('');
+  const [pay, setPay] = useState<Account | null>(null); const [payFrom, setPayFrom] = useState(''); const [payAmt, setPayAmt] = useState(''); const [payDate, setPayDate] = useState('');
+  const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
+  const openPay = (a: Account, amt: number) => { setPay(a); setPayAmt(amt > 0 ? String(amt) : ''); setPayDate(D.today); let f = ''; try { f = localStorage.getItem('budget-cardpay-from') || ''; } catch { /* */ } setPayFrom(D.accounts.some(x => x.id === f) ? f : D.accounts.find(x => x.type === 'bank')?.id || ''); };
   const [name, setName] = useState(''); const [type, setType] = useState<'bank' | 'card' | 'cash'>('bank'); const [bal, setBal] = useState('');
   const bank = D.accounts.filter(a => a.type !== 'card').reduce((s, a) => s + balance(a, D.txs), 0);
   const owed = D.accounts.filter(a => a.type === 'card').reduce((s, a) => s - balance(a, D.txs), 0);
   const openEdit = (a: Account) => {
-    setEdit(a); setEName(a.name); setEMode('start'); const card = a.type === 'card';
+    setEdit(a); setEName(a.name); setEMode('start'); setEStmt(String(D.monthBudgets[`cfg:cstmt:${a.id}`] || '')); setEDue(String(D.monthBudgets[`cfg:cdue:${a.id}`] || '')); const card = a.type === 'card';
     // 舊的「對帳」模式帳戶：換算成等值的起點金額，儲存後目前餘額不變
     const start = isStart(a) ? a.base : balance(a, D.txs) - accountLedger(a, D.txs).reduce((s, r) => s + r.delta, 0);
     setEVal(String(Math.round(card ? -start : start)));
@@ -47,9 +51,13 @@ export default function Accounts() {
                 <div className="row between"><b>{a.name}</b><em className="tag">{TYPE[a.type]}</em></div>
                 <span className="muted small">{card ? '目前應繳' : '目前餘額'}</span>
                 <span className={'acc-v' + (!hide && ((card && v > 0) || (!card && b < 0)) ? ' neg' : '')}>{M(v)}</span>
+                {card && (() => { const cb = cardBill(a, D.txs, D.monthBudgets, D.today); if (!cb) return <span className="muted small">到「修改」設定結帳日、繳款日</span>;
+                  return <span className={'bill small' + (cb.left > 0 && cb.dueIn <= 3 ? ' urgent' : '')}>{cb.left > 0
+                    ? <>本期 {M(cb.left)}・{cb.dueIn < 0 ? `已過期 ${-cb.dueIn} 天` : cb.dueIn === 0 ? '今天截止' : `${md(cb.due)} 前繳（剩 ${cb.dueIn} 天）`}</>
+                    : <>本期已繳清 ✓・下次結帳 {md(cb.nextCut)}</>}</span>; })()}
                 {sorting
                   ? <div className="row"><button className="mini" aria-label="往前" disabled={i === 0} onClick={() => run(() => D.moveAccount(a.id, -1))}>↑ 往前</button><button className="mini" aria-label="往後" disabled={i === D.accounts.length - 1} onClick={() => run(() => D.moveAccount(a.id, 1))}>↓ 往後</button></div>
-                  : <div className="row"><button className="mini" onClick={() => setView(a)}>明細</button><button className="mini" onClick={() => { setFix(a); setFixVal(''); setFixMode(a.type === 'cash' ? 'spent' : 'adjust'); }}>校正餘額</button><button className="mini" onClick={() => openEdit(a)}>修改</button></div>}
+                  : <div className="row"><button className="mini" onClick={() => setView(a)}>明細</button><button className="mini" onClick={() => { setFix(a); setFixVal(''); setFixMode(a.type === 'cash' ? 'spent' : 'adjust'); }}>校正餘額</button><button className="mini" onClick={() => openEdit(a)}>修改</button>{a.type === 'card' && <button className="mini pri" onClick={() => openPay(a, cardBill(a, D.txs, D.monthBudgets, D.today)?.left ?? Math.max(0, Math.round(-balance(a, D.txs))))}>繳卡費</button>}</div>}
               </div>
             );
           })}
@@ -76,13 +84,43 @@ export default function Accounts() {
         </section>
       )}
 
+      <Modal title={'繳卡費：' + (pay?.name || '')} open={!!pay} onClose={() => setPay(null)}>
+        {pay && <form className="stack" onSubmit={async e => {
+          e.preventDefault(); e.stopPropagation(); const n = Math.round(Number(payAmt) || 0);
+          if (!payFrom || n <= 0) return;
+          if (await run(() => D.addTx({ date: payDate || D.today, amount: n, name: `繳${pay.name}`, category: null, account_id: payFrom, to_account_id: pay.id, kind: 'xfer', source: 'manual' }), '已記錄繳卡費')) {
+            try { localStorage.setItem('budget-cardpay-from', payFrom); } catch { /* */ } setPay(null);
+          }
+        }}>
+          {(() => { const cb = cardBill(pay, D.txs, D.monthBudgets, D.today); return cb ? <p className="note" style={{ marginTop: 0 }}>本期帳單 {nt(cb.bill)}（{md(cb.cut)} 結帳），已繳 {nt(cb.paid)}，還要繳 <b>{nt(cb.left)}</b>，{md(cb.due)} 截止。</p> : <p className="note" style={{ marginTop: 0 }}>目前應繳 {nt(Math.max(0, -balance(pay, D.txs)))}。</p>; })()}
+          <label>從哪個帳戶付<select value={payFrom} onChange={e => setPayFrom(e.target.value)}>{D.accounts.filter(a => a.type !== 'card').map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+          <div className="grid2">
+            <label>金額<input type="number" inputMode="numeric" min="1" value={payAmt} onChange={e => setPayAmt(e.target.value)} /></label>
+            <label>日期<input type="date" value={payDate} max={D.today} onChange={e => setPayDate(e.target.value)} /></label>
+          </div>
+          <p className="note" style={{ marginTop: 0 }}>繳卡費只是錢從銀行搬到信用卡，不算花費（花費在刷卡時就記過了）。</p>
+          <div className="row end"><button type="button" onClick={() => setPay(null)}>取消</button><button className="pri">記錄繳費</button></div>
+        </form>}
+      </Modal>
+
       <Modal title={'修改：' + (edit?.name || '')} open={!!edit} onClose={() => setEdit(null)}>
         {edit && <form className="stack" onSubmit={async e => {
           e.preventDefault(); e.stopPropagation(); const a = edit; const v = Number(eVal) || 0; const card = a.type === 'card';
           const p = eMode === 'start' ? { base: card ? -v : v, base_date: START_DATE, base_ts: START_TS } : { base: card ? -v : v, base_date: D.today, base_ts: new Date().toISOString() };
-          if (await run(() => D.updateAccount(a.id, { name: eName.trim() || a.name, ...p }), '已更新')) setEdit(null);
+          if (await run(async () => {
+            await D.updateAccount(a.id, { name: eName.trim() || a.name, ...p });
+            if (card) for (const [k, val] of [[`cfg:cstmt:${a.id}`, eStmt], [`cfg:cdue:${a.id}`, eDue]] as const) {
+              const n = Math.min(31, Math.max(0, Math.round(Number(val) || 0))) || null;
+              if (n !== (D.monthBudgets[k] || null)) await D.setMonthBudget(k, n);
+            }
+          }, '已更新')) setEdit(null);
         }}>
           <label>名稱<input value={eName} onChange={e => setEName(e.target.value)} /></label>
+          {edit.type === 'card' && <div className="grid2">
+            <label>每月結帳日<input type="number" inputMode="numeric" min="1" max="31" placeholder="例如 5" value={eStmt} onChange={e => setEStmt(e.target.value)} /></label>
+            <label>繳款截止日<input type="number" inputMode="numeric" min="1" max="31" placeholder="例如 20" value={eDue} onChange={e => setEDue(e.target.value)} /></label>
+            <p className="note full" style={{ margin: 0 }}>帳單上寫的日期。設好後會顯示本期要繳多少、哪天截止，快到期時首頁會提醒。</p>
+          </div>}
           <label>{edit.type === 'card' ? '開始記帳時的應繳' : '開始記帳那天一開始的錢'}
             <input type="number" inputMode="numeric" value={eVal} onChange={e => setEVal(e.target.value)} /></label>
           <p className="note" style={{ marginTop: 0 }}>這是「起點」，所有紀錄都從這裡開始加減。<b>現在手上的錢對不上時，請用「校正餘額」</b>，不要改這裡。</p>

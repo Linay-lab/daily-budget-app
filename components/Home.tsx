@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import jsQR from 'jsqr';
-import { START_DATE, START_TS, addDays, shiftMonth, colorFor, Kind, Tx, categoryTotals, guessCat, nt, num, parseInvoiceQr, planMonth, fixedTotal, QrInvoice } from '@/lib/logic';
+import { START_DATE, START_TS, addDays, shiftMonth, colorFor, Kind, Tx, categoryTotals, guessCat, nt, num, parseInvoiceQr, planMonth, fixedTotal, QrInvoice, cardBill } from '@/lib/logic';
 import { useData } from '@/lib/store';
 import { Modal, Seg, useAsync, useToast } from './ui';
 import { EditTx, TxRow } from './TxList';
@@ -118,6 +118,9 @@ export default function Home() {
 
       {mb === 0 && <button type="button" className="warnrow over" style={{ border: 0, textAlign: 'left' }} onClick={() => { location.hash = 'settings'; }}>本月預算目前是 0，所以今天的額度也是 0。點這裡去設定。</button>}
 
+      {D.accounts.map(a => ({ a, cb: cardBill(a, D.txs, D.monthBudgets, D.today) })).filter(x => x.cb && x.cb.left > 0 && x.cb.dueIn <= 5).map(({ a, cb }) => (
+        <a key={a.id} href="#accounts" className="card due-tip">💳 {a.name} 要繳 <b>{nt(cb!.left)}</b>・{cb!.dueIn < 0 ? `已過期 ${-cb!.dueIn} 天` : cb!.dueIn === 0 ? '今天截止' : `${Number(cb!.due.slice(5, 7))}/${Number(cb!.due.slice(8))} 截止（剩 ${cb!.dueIn} 天）`}<span className="muted">去繳 ›</span></a>
+      ))}
       {limits.length > 0 && (
         <details className="card fold catprog">
           <summary><span>分類預算</span><small>{limits.filter(x => x.s >= x.b).length ? `${limits.filter(x => x.s >= x.b).length} 類已超支` : limits.filter(x => x.s >= x.b * 0.8).length ? `${limits.filter(x => x.s >= x.b * 0.8).length} 類快用完` : '都還在範圍內'}</small></summary>
