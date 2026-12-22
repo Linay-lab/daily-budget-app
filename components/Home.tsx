@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import jsQR from 'jsqr';
-import { START_DATE, START_TS, addDays, shiftMonth, colorFor, Kind, Tx, categoryTotals, guessCat, nt, num, parseInvoiceQr, planMonth, fixedTotal, QrInvoice, cardBill } from '@/lib/logic';
+import { START_DATE, START_TS, balance, addDays, shiftMonth, colorFor, Kind, Tx, categoryTotals, guessCat, nt, num, parseInvoiceQr, planMonth, fixedTotal, QrInvoice, cardBill } from '@/lib/logic';
 import { useData } from '@/lib/store';
 import { Modal, Seg, useAsync, useToast } from './ui';
 import { EditTx, TxRow } from './TxList';
@@ -283,6 +283,8 @@ function IncomeAsk({ ask, onClose }: { ask: { amount: number; name: string; ym: 
   return (
     <Modal title={`收到 ${nt(ask.amount)}，要怎麼用？`} open onClose={onClose}>
       {mode === 'pick' && <div className="stack inc-ask">
+        <Advice amount={ask.amount} ym={ask.ym} onDone={onClose} />
+        <p className="muted small" style={{ margin: '4px 2px 0' }}>或自己決定：</p>
         <button type="button" onClick={onClose}><b>🐷 存起來就好</b><small>錢會留在帳戶裡，每日預算不變。獎金、紅包想存下來選這個。</small></button>
         <button type="button" onClick={() => setMode('add')}><b>💰 加進 {m} 月的預算</b><small>全部或一部分拿來花，每日預算會跟著變多。</small></button>
         <button type="button" onClick={() => setMode('salary')}><b>📋 這是薪水，重新分配</b><small>照薪水分配（存錢 % → 月預算）重新算。</small></button>
@@ -298,5 +300,37 @@ function IncomeAsk({ ask, onClose }: { ask: { amount: number; name: string; ym: 
       </form>}
       {mode === 'salary' && <SalaryPlan initialSalary={ask.amount} onDone={onClose} />}
     </Modal>
+  );
+}
+
+/** 這筆錢的建議用法：先顧帳單 → 留一點犒賞自己 → 補緊急預備金（6 個月月預算）→ 剩下長期存 */
+function Advice({ amount, ym, onDone }: { amount: number; ym: string; onDone: () => void }) {
+  const D = useData(); const run = useAsync();
+  const [funPct, setFunPct] = useState(10);
+  const mb = D.monthBudget(ym); const m = Number(ym.slice(5));
+  const r10 = (n: number) => Math.max(0, Math.round(n / 10) * 10);
+  // 手邊的錢：銀行＋現金，扣掉信用卡還沒繳的
+  const cash = D.accounts.filter(a => a.type !== 'card').reduce((t, a) => t + balance(a, D.txs), 0);
+  const owe = D.accounts.filter(a => a.type === 'card').reduce((t, a) => t + Math.max(0, -balance(a, D.txs)), 0);
+  const liquid = cash - owe; const target = mb * 6; const months = mb ? liquid / mb : 0;
+  let left = amount;
+  const fun = Math.min(left, r10((amount * funPct) / 100)); left -= fun;
+  const fund = Math.min(left, r10(Math.max(0, target - (liquid - amount)))); left -= fund;
+  const rows = [
+    fun > 0 && { k: '🎁 犒賞自己', v: fun, d: `加進 ${m} 月預算，這個月每天可以多花一點。` },
+    fund > 0 && { k: '🛟 緊急預備金', v: fund, d: `建議手邊留 6 個月的生活費（約 ${num(target)}）。扣掉卡費後你現在大約有 ${num(Math.max(0, liquid))}，夠用 ${Math.max(0, months).toFixed(1)} 個月。留在銀行就好。` },
+    left > 0 && { k: '🌱 長期存起來', v: left, d: fund > 0 ? '預備金補滿後剩下的，可以存到另一個帳戶，或之後規劃定存、儲蓄。' : '預備金已經夠了，這些可以存到另一個帳戶，或規劃定存、儲蓄等長期目標。' },
+  ].filter(Boolean) as { k: string; v: number; d: string }[];
+  return (
+    <div className="advice">
+      <b>💡 建議這樣分</b>
+      <div>
+        <span className="chips" style={{ marginTop: 6 }}>{[0, 10, 20].map(p => <button type="button" key={p} className="chip" aria-pressed={funPct === p} onClick={() => setFunPct(p)}>{p ? `犒賞 ${p}%` : '不犒賞'}</button>)}</span>
+      </div>
+      <ul className="plain">{rows.map(r => <li key={r.k}><span><b>{r.k}</b><small>{r.d}</small></span><b>{num(r.v)}</b></li>)}</ul>
+      {owe > 0 && <p className="note" style={{ margin: '4px 0 0' }}>信用卡還有 {num(owe)} 沒繳，已經先幫你扣掉了。</p>}
+      <button type="button" className="pri block" style={{ marginTop: 8 }} onClick={async () => { if (fun > 0 ? await run(() => D.setMonthBudget(ym, mb + fun), `${m} 月預算加了 ${num(fun)}，其餘留在帳戶`) : true) onDone(); }}>照這樣做{fun > 0 ? `（預算 +${num(fun)}）` : ''}</button>
+      <p className="muted small" style={{ margin: '6px 2px 0' }}>這是一般的理財原則，不是專業建議，照你的狀況調整就好。</p>
+    </div>
   );
 }

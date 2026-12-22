@@ -384,12 +384,20 @@ details.fold details{margin-top:12px}
 .bill.urgent{color:var(--coral);font-weight:600}
 .due-tip{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:10px 14px;font-size:14px;color:var(--ink);text-decoration:none;background:#f7ece8;border-color:#ecd4cd}
 .due-tip span{margin-left:auto;font-size:13px}
-.inc-ask button{width:100%;display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;padding:14px 16px;border-radius:14px;background:var(--tint);border:1px solid var(--line);min-height:0}
-.inc-ask button b{font-size:16px}
-.inc-ask button small{color:var(--soft);font-weight:400;line-height:1.45}
+.inc-ask>button{width:100%;display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;padding:14px 16px;border-radius:14px;background:var(--tint);border:1px solid var(--line);min-height:0}
+.inc-ask>button b{font-size:16px}
+.inc-ask>button small{color:var(--soft);font-weight:400;line-height:1.45}
 .faq{margin-top:8px}
 .faq details{border-bottom:1px solid var(--line)}
 .faq summary{padding:11px 2px;font-weight:600;font-size:15px;cursor:pointer;list-style:none}
 .faq summary::-webkit-details-marker{display:none}
 .faq summary::before{content:'Q ';color:var(--acc-d)}
 .faq p{margin:0 0 12px;white-space:pre-line;color:var(--ink-2,var(--ink));font-size:14px;line-height:1.65}
+.advice{background:#fffdfa;border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.advice .chips{gap:4px}
+.advice .chip{padding:4px 9px;font-size:12px;min-height:0}
+.advice ul.plain>li{display:flex;flex-direction:row;flex-wrap:nowrap;border-top:0;justify-content:space-between;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line)}
+.advice li:last-child{border-bottom:0}
+.advice li span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.advice li small{color:var(--soft);font-size:12.5px;line-height:1.5}
+.advice li>b{font-variant-numeric:tabular-nums;white-space:nowrap}
