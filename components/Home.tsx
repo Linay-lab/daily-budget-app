@@ -31,6 +31,7 @@ export default function Home() {
   const [proj, setProjS] = useState(''); useEffect(() => { try { setProjS(localStorage.getItem('budget-project') || ''); } catch { /* */ } }, []);
   const setProj = (v: string) => { setProjS(v); try { if (v.trim()) localStorage.setItem('budget-project', v.trim()); else localStorage.removeItem('budget-project'); } catch { /* */ } };
   const projects = [...new Set(D.txs.map(t => t.project).filter(Boolean) as string[])];
+  const [incAsk, setIncAsk] = useState<{ amount: number; name: string; ym: string } | null>(null);
   const OTHER = '__other__'; const toOther = kind === 'xfer' && toAcct === OTHER;
   const [recId, setRecId] = useState(''); const [recYm, setRecYm] = useState(ym);
   const accOf = (t: string) => D.accounts.find(a => a.type === t)?.id || '';
@@ -71,6 +72,7 @@ export default function Home() {
     if (ok) {
       try { if (acct) localStorage.setItem(lastKey(kind), acct); if (kind === 'xfer' && toAcct) localStorage.setItem(lastKey(kind, 'to'), toAcct); } catch { /* */ }
       setAmt(''); setName(''); setNote(''); setRecId(''); setDate(D.today); setMoreDate(false); setWho('');
+      if (kind === 'inc' && !/回饋|退款|退費/.test(row.name || '')) setIncAsk({ amount: a, name: row.name || '收入', ym: (row.date || D.today).slice(0, 7) });
     }
   }
 
@@ -213,6 +215,7 @@ export default function Home() {
       <ScanModal open={scan} onClose={() => setScan(false)} acct={acct} />
       <EditTx t={edit} onClose={() => setEdit(null)} />
       <DayBudgetModal date={editDay} onClose={() => setEditDay(null)} />
+      <IncomeAsk ask={incAsk} onClose={() => setIncAsk(null)} />
     </div>
   );
 }
@@ -269,3 +272,31 @@ function PendRow({ t }: { t: Tx }) {
   );
 }
 
+
+/** 記了一筆收入後問：這筆錢要怎麼用？存起來／加進這個月預算／當作薪水重新分配 */
+function IncomeAsk({ ask, onClose }: { ask: { amount: number; name: string; ym: string } | null; onClose: () => void }) {
+  const D = useData(); const run = useAsync();
+  const [mode, setMode] = useState<'pick' | 'add' | 'salary'>('pick'); const [part, setPart] = useState('');
+  useEffect(() => { setMode('pick'); setPart(ask ? String(ask.amount) : ''); }, [ask]);
+  if (!ask) return null;
+  const m = Number(ask.ym.slice(5)); const mb = D.monthBudget(ask.ym);
+  return (
+    <Modal title={`收到 ${nt(ask.amount)}，要怎麼用？`} open onClose={onClose}>
+      {mode === 'pick' && <div className="stack inc-ask">
+        <button type="button" onClick={onClose}><b>🐷 存起來就好</b><small>錢會留在帳戶裡，每日預算不變。獎金、紅包想存下來選這個。</small></button>
+        <button type="button" onClick={() => setMode('add')}><b>💰 加進 {m} 月的預算</b><small>全部或一部分拿來花，每日預算會跟著變多。</small></button>
+        <button type="button" onClick={() => setMode('salary')}><b>📋 這是薪水，重新分配</b><small>照薪水分配（存錢 % → 月預算）重新算。</small></button>
+      </div>}
+      {mode === 'add' && <form className="stack" onSubmit={async e => {
+        e.preventDefault(); e.stopPropagation(); const n = Math.round(Number(part) || 0); if (n <= 0) return;
+        if (await run(() => D.setMonthBudget(ask.ym, mb + n), `${m} 月預算加了 ${num(n)}`)) onClose();
+      }}>
+        <label>要加多少到 {m} 月預算<input type="number" inputMode="numeric" min="1" max={ask.amount} value={part} onChange={e => setPart(e.target.value)} /></label>
+        <div className="chips">{[1, 0.5, 0.3].map(r => <button type="button" key={r} className="chip" aria-pressed={Number(part) === Math.round(ask.amount * r)} onClick={() => setPart(String(Math.round(ask.amount * r)))}>{r === 1 ? '全部' : `${r * 100}%`}</button>)}</div>
+        <p className="note" style={{ marginTop: 0 }}>{m} 月預算：{num(mb)} → <b>{num(mb + (Math.round(Number(part)) || 0))}</b>。剩下的 {num(Math.max(0, ask.amount - (Math.round(Number(part)) || 0)))} 留在帳戶當存款。</p>
+        <div className="row end"><button type="button" onClick={() => setMode('pick')}>上一步</button><button className="pri">加進預算</button></div>
+      </form>}
+      {mode === 'salary' && <SalaryPlan initialSalary={ask.amount} onDone={onClose} />}
+    </Modal>
+  );
+}

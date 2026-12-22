@@ -6,6 +6,7 @@ import { SalaryPlan } from './Salary';
 import { PayslipButton } from './PayslipImport';
 import { BudgetTable } from './CatRealloc';
 import { MascotSetting } from './MascotSetting';
+import { Help } from './Help';
 import { RemindSetting } from './RemindSetting';
 import { Modal } from './ui';
 import { useData, clearCache } from '@/lib/store';
@@ -35,6 +36,11 @@ export default function Settings({ email }: { email: string }) {
 
   return (
     <div className="stack-l">
+      <details className="card fold">
+        <summary><span>❓ 使用說明</span><small>常見問題，可以搜尋</small></summary>
+        <Help />
+      </details>
+
       <details className="card fold">
         <summary><span>薪水分配</span><small>薪水 − 存錢 ＝ 每月預算</small></summary>
         <PayslipButton className="big-btn" />
