@@ -119,7 +119,9 @@ export default function Home() {
       {mb === 0 && <button type="button" className="warnrow over" style={{ border: 0, textAlign: 'left' }} onClick={() => { location.hash = 'settings'; }}>本月預算目前是 0，所以今天的額度也是 0。點這裡去設定。</button>}
 
       {D.accounts.map(a => ({ a, cb: cardBill(a, D.txs, D.monthBudgets, D.today) })).filter(x => x.cb && x.cb.left > 0 && x.cb.dueIn <= 5).map(({ a, cb }) => (
-        <a key={a.id} href="#accounts" className="card due-tip">💳 {a.name} 要繳 <b>{nt(cb!.left)}</b>・{cb!.dueIn < 0 ? `已過期 ${-cb!.dueIn} 天` : cb!.dueIn === 0 ? '今天截止' : `${Number(cb!.due.slice(5, 7))}/${Number(cb!.due.slice(8))} 截止（剩 ${cb!.dueIn} 天）`}<span className="muted">去繳 ›</span></a>
+        <a key={a.id} href="#accounts" className="card due-tip">{(() => { const k = Object.keys(D.monthBudgets).find(x => x.startsWith(`cfg:cauto:${a.id}:`)); const bk = k && D.accounts.find(x => x.id === k.split(':')[3]); const day = `${Number(cb!.due.slice(5, 7))}/${Number(cb!.due.slice(8))}`;
+          return bk ? <>💳 {a.name} {day} 會從{bk.name}自動扣 <b>{nt(cb!.left)}</b><span className="muted">記得留錢 ›</span></>
+            : <>💳 {a.name} 要繳 <b>{nt(cb!.left)}</b>・{cb!.dueIn < 0 ? `已過期 ${-cb!.dueIn} 天` : cb!.dueIn === 0 ? '今天截止' : `${day} 截止（剩 ${cb!.dueIn} 天）`}<span className="muted">去繳 ›</span></>; })()}</a>
       ))}
       {limits.length > 0 && (
         <details className="card fold catprog">

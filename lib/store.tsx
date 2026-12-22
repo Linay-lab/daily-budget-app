@@ -1,7 +1,7 @@
 'use client';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, ReactNode } from 'react';
 import { sb } from './supabase';
-import { Account, CATS, Recurring, Rule, START_DATE, START_TS, Tx, accountLedger, balance, dueRecurring, fixedTotal, recurOff, ymd } from './logic';
+import { Account, CATS, Recurring, Rule, START_DATE, START_TS, Tx, accountLedger, balance, dueRecurring, fixedTotal, recurOff, cardBill, ymd } from './logic';
 
 export type Profile = { id: string; monthly_budget: number; carrier_code: string | null; ingest_token: string };
 type Data = {
@@ -84,7 +84,8 @@ export function DataProvider({ children, uid }: { children: ReactNode; uid?: str
   const [loading, setLoading] = useState(!cached);
   const [error, setError] = useState<string | null>(null);
   const [today, setToday] = useState(ymd(new Date()));
-  const posting = useRef(false);
+  const posting = useRef(false); const paying = useRef(false);
+  const [fresh, setFresh] = useState(false); // 已從伺服器抓到最新資料（快取的舊資料不能拿來自動入帳，免得重複）
 
   const reload = useCallback(async () => {
     try {
@@ -127,7 +128,7 @@ export function DataProvider({ children, uid }: { children: ReactNode; uid?: str
         rules: r.data as Rule[], recurring: (rc.data as Recurring[]).map(x => ({ ...x, amount: Number(x.amount) })),
         monthBudgets: map(mb.data!, 'month'), overrides: map(ov.data!, 'date'), catBudgets: map(cb.data!, 'category'),
       };
-      setD(next);
+      setD(next); setFresh(true);
       setError(null);
     } catch (e: any) { setError(e.message || '讀取失敗'); }
     setLoading(false);
@@ -147,7 +148,7 @@ export function DataProvider({ children, uid }: { children: ReactNode; uid?: str
   }, [reload]);
   // 固定支出自動入帳
   useEffect(() => {
-    if (loading || posting.current || !d.recurring.length) return;
+    if (!fresh || posting.current || !d.recurring.length) return;
     // 使用者刪掉的固定支出，當月不再自動補回
     const due = dueRecurring(d.recurring, d.txs, today).filter(x => d.monthBudgets[`cfg:skip:${x.r.id}:${x.date.slice(0, 7)}`] == null && !recurOff(d.monthBudgets, x.r.id, x.date.slice(0, 7))); if (!due.length) return;
     posting.current = true;
@@ -157,7 +158,29 @@ export function DataProvider({ children, uid }: { children: ReactNode; uid?: str
       }
       await reload(); posting.current = false;
     })();
-  }, [loading, d.recurring, d.txs, today, reload]);
+  }, [fresh, d.recurring, d.txs, today, reload]);
+
+  // 信用卡自動扣繳：設了扣款帳戶（cfg:cauto:<卡>:<帳戶>）的卡，到繳款截止日自動記一筆轉帳（加上回饋折抵）
+  useEffect(() => {
+    if (!fresh || paying.current) return;
+    const jobs: { card: Account; bank: string; cb: NonNullable<ReturnType<typeof cardBill>> }[] = [];
+    for (const card of d.accounts) {
+      if (card.type !== 'card') continue;
+      const k = Object.keys(d.monthBudgets).find(x => x.startsWith(`cfg:cauto:${card.id}:`)); if (!k) continue;
+      const bank = k.split(':')[3]; if (!d.accounts.some(a => a.id === bank)) continue;
+      const cb = cardBill(card, d.txs, d.monthBudgets, today);
+      if (cb && cb.left > 0 && today >= cb.due) jobs.push({ card, bank, cb });
+    }
+    if (!jobs.length) return;
+    paying.current = true;
+    (async () => {
+      for (const { card, bank, cb } of jobs) {
+        if (cb.rebate > 0 && !cb.rebateDone) await sb().from('transactions').insert({ date: cb.due, amount: cb.rebate, name: `${card.name}回饋`, category: '收入', account_id: card.id, kind: 'inc', source: 'auto', excluded: true, note: '帳單回饋折抵，不算收入' });
+        await sb().from('transactions').insert({ date: cb.due, amount: cb.left, name: `自動扣繳${card.name}`, category: null, account_id: bank, to_account_id: card.id, kind: 'xfer', source: 'auto', note: `${cb.cut.slice(5).replace('-', '/')} 結帳的帳單` });
+      }
+      await reload(); paying.current = false;
+    })();
+  }, [fresh, d.accounts, d.txs, d.monthBudgets, today, reload]);
 
   const api = useMemo<Ctx>(() => {
     const s = () => sb();

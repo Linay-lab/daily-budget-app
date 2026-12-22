@@ -20,7 +20,7 @@ export default function Accounts() {
   const [sorting, setSorting] = useState(false);
   const [fix, setFix] = useState<Account | null>(null); const [fixVal, setFixVal] = useState(''); const [fixMode, setFixMode] = useState<'spent' | 'adjust'>('spent');
   const [adding, setAdding] = useState(false);
-  const [eStmt, setEStmt] = useState(''); const [eDue, setEDue] = useState(''); const [eReb, setEReb] = useState(''); const [payReb, setPayReb] = useState('');
+  const [eStmt, setEStmt] = useState(''); const [eDue, setEDue] = useState(''); const [eReb, setEReb] = useState(''); const [eAuto, setEAuto] = useState(''); const [payReb, setPayReb] = useState('');
   const [pay, setPay] = useState<Account | null>(null); const [payFrom, setPayFrom] = useState(''); const [payAmt, setPayAmt] = useState(''); const [payDate, setPayDate] = useState('');
   const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
   const openPay = (a: Account, amt: number) => { setPay(a); setPayAmt(amt > 0 ? String(amt) : ''); const cb0 = cardBill(a, D.txs, D.monthBudgets, D.today); setPayReb(cb0 && cb0.rebate && !cb0.rebateDone && cb0.left > 0 ? String(cb0.rebate) : ''); setPayDate(D.today); let f = ''; try { f = localStorage.getItem('budget-cardpay-from') || ''; } catch { /* */ } setPayFrom(D.accounts.some(x => x.id === f) ? f : D.accounts.find(x => x.type === 'bank')?.id || ''); };
@@ -28,7 +28,7 @@ export default function Accounts() {
   const bank = D.accounts.filter(a => a.type !== 'card').reduce((s, a) => s + balance(a, D.txs), 0);
   const owed = D.accounts.filter(a => a.type === 'card').reduce((s, a) => s - balance(a, D.txs), 0);
   const openEdit = (a: Account) => {
-    setEdit(a); setEName(a.name); setEMode('start'); setEStmt(String(D.monthBudgets[`cfg:cstmt:${a.id}`] || '')); setEDue(String(D.monthBudgets[`cfg:cdue:${a.id}`] || '')); setEReb(D.monthBudgets[`cfg:creb:${a.id}`] ? String(D.monthBudgets[`cfg:creb:${a.id}`] / 100) : ''); const card = a.type === 'card';
+    setEdit(a); setEName(a.name); setEMode('start'); setEStmt(String(D.monthBudgets[`cfg:cstmt:${a.id}`] || '')); setEDue(String(D.monthBudgets[`cfg:cdue:${a.id}`] || '')); setEAuto(Object.keys(D.monthBudgets).find(k => k.startsWith(`cfg:cauto:${a.id}:`))?.split(':')[3] || ''); setEReb(D.monthBudgets[`cfg:creb:${a.id}`] ? String(D.monthBudgets[`cfg:creb:${a.id}`] / 100) : ''); const card = a.type === 'card';
     // 舊的「對帳」模式帳戶：換算成等值的起點金額，儲存後目前餘額不變
     const start = isStart(a) ? a.base : balance(a, D.txs) - accountLedger(a, D.txs).reduce((s, r) => s + r.delta, 0);
     setEVal(String(Math.round(card ? -start : start)));
@@ -53,7 +53,7 @@ export default function Accounts() {
                 <span className={'acc-v' + (!hide && ((card && v > 0) || (!card && b < 0)) ? ' neg' : '')}>{M(v)}</span>
                 {card && (() => { const cb = cardBill(a, D.txs, D.monthBudgets, D.today); if (!cb) return <span className="muted small">到「修改」設定結帳日、繳款日</span>;
                   return <span className={'bill small' + (cb.left > 0 && cb.dueIn <= 3 ? ' urgent' : '')}>{cb.left > 0
-                    ? <>本期 {M(cb.left)}{cb.rebate > 0 && !cb.rebateDone ? `（已扣回饋 ${cb.rebate}）` : ''}・{cb.dueIn < 0 ? `已過期 ${-cb.dueIn} 天` : cb.dueIn === 0 ? '今天截止' : `${md(cb.due)} 前繳（剩 ${cb.dueIn} 天）`}</>
+                    ? <>本期 {M(cb.left)}{cb.rebate > 0 && !cb.rebateDone ? `（已扣回饋 ${cb.rebate}）` : ''}・{(() => { const k = Object.keys(D.monthBudgets).find(x => x.startsWith(`cfg:cauto:${a.id}:`)); const bk = k && D.accounts.find(x => x.id === k.split(':')[3]); return bk ? `${md(cb.due)} 從${bk.name}自動扣` : null; })() ?? <>{cb.dueIn < 0 ? `已過期 ${-cb.dueIn} 天` : cb.dueIn === 0 ? '今天截止' : `${md(cb.due)} 前繳（剩 ${cb.dueIn} 天）`}</>}</>
                     : <>本期已繳清 ✓・下次結帳 {md(cb.nextCut)}</>}</span>; })()}
                 {sorting
                   ? <div className="row"><button className="mini" aria-label="往前" disabled={i === 0} onClick={() => run(() => D.moveAccount(a.id, -1))}>↑ 往前</button><button className="mini" aria-label="往後" disabled={i === D.accounts.length - 1} onClick={() => run(() => D.moveAccount(a.id, 1))}>↓ 往後</button></div>
@@ -121,6 +121,9 @@ export default function Accounts() {
               }
               const rk = `cfg:creb:${a.id}`; const rn = Math.round(Math.min(20, Math.max(0, Number(eReb) || 0)) * 100) || null;
               if (rn !== (D.monthBudgets[rk] || null)) await D.setMonthBudget(rk, rn);
+              const oldK = Object.keys(D.monthBudgets).find(k => k.startsWith(`cfg:cauto:${a.id}:`));
+              const newK = eAuto ? `cfg:cauto:${a.id}:${eAuto}` : null;
+              if (oldK !== (newK || undefined)) { if (oldK) await D.setMonthBudget(oldK, null); if (newK) await D.setMonthBudget(newK, 1); }
             }
           }, '已更新')) setEdit(null);
         }}>
@@ -128,6 +131,7 @@ export default function Accounts() {
           {edit.type === 'card' && <div className="grid2">
             <label>每月結帳日<input type="number" inputMode="numeric" min="1" max="31" placeholder="例如 5" value={eStmt} onChange={e => setEStmt(e.target.value)} /></label>
             <label>繳款截止日<input type="number" inputMode="numeric" min="1" max="31" placeholder="例如 20" value={eDue} onChange={e => setEDue(e.target.value)} /></label>
+            <label className="full">自動扣繳帳戶（繳款日自動從這個帳戶扣）<select value={eAuto} onChange={e => setEAuto(e.target.value)}><option value="">不自動扣繳，自己按「繳卡費」</option>{D.accounts.filter(x => x.type !== 'card').map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
             <label className="full">現金回饋 %（直接折抵帳單，沒有就空白）<input type="number" inputMode="decimal" step="0.1" min="0" placeholder="例如 0.5" value={eReb} onChange={e => setEReb(e.target.value)} /></label>
             <p className="note full" style={{ margin: 0 }}>帳單上寫的日期。設好後會顯示本期要繳多少、哪天截止，快到期時首頁會提醒。</p>
           </div>}
