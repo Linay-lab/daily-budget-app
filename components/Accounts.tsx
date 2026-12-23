@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Account, START_DATE, START_TS, accountLedger, balance, cardBill, nt, num } from '@/lib/logic';
 import { useData } from '@/lib/store';
+import { Stocks } from './Stocks';
 import { Modal, Seg, useAsync } from './ui';
 
 const TYPE: Record<string, string> = { bank: '銀行', card: '信用卡', cash: '現金／電子支付' };
@@ -67,6 +68,8 @@ export default function Accounts() {
           {D.accounts.length > 1 && <button type="button" className={sorting ? 'mini pri' : 'mini'} onClick={() => setSorting(!sorting)}>{sorting ? '完成排序' : '排序'}</button>}
         </div>
       </section>
+
+      <Stocks hide={hide} />
 
       {!adding ? <button className="big-btn" onClick={() => setAdding(true)}>＋ 新增帳戶</button> : (
         <section className="card">

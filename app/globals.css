@@ -401,3 +401,14 @@ details.fold details{margin-top:12px}
 .advice li span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .advice li small{color:var(--soft);font-size:12.5px;line-height:1.5}
 .advice li>b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.stocks .kpi b small{font-size:12px;font-weight:500}
+.pos{color:#6f9479}.neg{color:var(--coral)}
+.hold li{padding:0!important}
+.hold li button{width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px;background:none;border:0;padding:10px 2px;min-height:0;text-align:left;color:var(--ink)}
+.hold li span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.hold li span small{color:var(--soft);font-size:12px}
+.hold li .r{align-items:flex-end;text-align:right;flex:none}
+.hold li .r small.pos{color:#6f9479}.hold li .r small.neg{color:var(--coral)}
+/* 台股習慣：漲紅跌綠 */
+.stocks .pos,.stocks b.pos,.hold li .r small.pos{color:#c4685c}
+.stocks .neg,.stocks b.neg,.hold li .r small.neg{color:#5f8f6e}

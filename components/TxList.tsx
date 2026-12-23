@@ -11,7 +11,7 @@ export function TxRow({ t, onEdit }: { t: Tx; onEdit: (t: Tx) => void }) {
   const { accounts, updateTx, deleteTxs, restoreTxs } = useData();
   const run = useAsync(); const toast = useToast();
   const acc = (id?: string | null) => accounts.find(a => a.id === id)?.name || '未指定';
-  const sub = t.kind === 'xfer' ? `${acc(t.account_id)} → ${acc(t.to_account_id)}` : `${t.category || '其他'} · ${acc(t.account_id)}`;
+  const sub = t.kind === 'xfer' ? (t.category === '投資' ? `${t.account_id ? acc(t.account_id) : '股票'} → ${t.to_account_id ? acc(t.to_account_id) : '股票'}` : `${acc(t.account_id)} → ${acc(t.to_account_id)}`) : `${t.category || '其他'} · ${acc(t.account_id)}`;
   return (
     <li className={'tx' + (t.excluded ? ' x' : '')}>
       <span className="dot" style={{ background: t.kind === 'exp' ? colorFor(t.category) : t.kind === 'inc' ? '#8fa392' : '#8e8e93' }} />
