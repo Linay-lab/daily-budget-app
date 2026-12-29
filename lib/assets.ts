@@ -31,18 +31,36 @@ export function loanCalc(l: LoanData, payments: number[]) {
 
 /** 從保單 PDF 的文字猜：保險公司、幣別、保費、繳別、繳費年期、生效日、保額（猜不到的留空，讓使用者確認） */
 export function parsePolicy(text: string): Partial<PolicyData> & { name?: string } {
-  const t = text.normalize('NFKC').replace(/[ \t]+/g, ' ');
+  const t = text.normalize('NFKC').replace(/[ \t\u3000]+/g, ' ');
   const out: Partial<PolicyData> & { name?: string } = {};
   const num = (s: string) => Number(s.replace(/,/g, ''));
-  const ins = t.match(/([\u4e00-\u9fa5A-Za-z]{2,10}(?:人壽|產物|保險股份有限公司|保險公司))/); if (ins) out.insurer = ins[1].replace(/保險股份有限公司$/, '');
-  const nm = t.match(/([\u4e00-\u9fa5A-Za-z0-9]{2,30}?(?:終身壽險|定期壽險|壽險|醫療保險|健康保險|儲蓄保險|年金保險|保險))(?![\u4e00-\u9fa5]*公司)/); if (nm) out.name = nm[1];
-  out.currency = /美元|美金|USD/i.test(t) ? 'USD' : /日圓|日幣|JPY/i.test(t) ? 'JPY' : /澳幣|AUD/i.test(t) ? 'AUD' : /人民幣|CNY|RMB/i.test(t) ? 'CNY' : /歐元|EUR/i.test(t) ? 'EUR' : 'TWD';
+  const ins = t.match(/([\u4e00-\u9fa5A-Za-z]{2,10}(?:人壽|產物))(?:保險股份有限公司|保險公司)?/); if (ins) out.insurer = ins[1];
+  const kind = t.match(/保險種類\s*([\u4e00-\u9fa5A-Za-z0-9]{2,30})/);
+  const nm = kind ? null : t.match(/([\u4e00-\u9fa5A-Za-z0-9]{2,30}?(?:終身壽險|定期壽險|壽險|醫療保險|健康保險|儲蓄保險|年金保險|傷害保險|保險))(?![\u4e00-\u9fa5]*公司)/);
+  if (kind) out.name = (out.insurer && !kind[1].startsWith(out.insurer) ? out.insurer : '') + kind[1].replace(/保險$/, '') + (/(保險|險)$/.test(kind[1]) ? '' : '保險');
+  else if (nm) out.name = nm[1];
+  // 保費：依可信度排順序找，金額前面可能有 NTD／USD／新臺幣／美元
+  const C = '(NTD|TWD|NT\\$|新臺幣|新台幣|台幣|USD|US\\$|美元|美金|AUD|澳幣|JPY|日圓|CNY|人民幣)?\\s*';
+  const pats = ['保險費合計', '應繳保險費', '應繳保費', '合計', '每期保險費', '每期保費', '首期保險費', '首期保費', '折扣後保費', '年繳保費', '月繳保費', '主約保費', '保險費'];
+  let curTag = '';
+  for (const k of pats) {
+    const m = t.match(new RegExp(k + '[^\\d\\n]{0,10}?' + C + '([\\d,]+(?:\\.\\d+)?)'));
+    if (m && num(m[2]) >= 100) { out.premium = num(m[2]); curTag = m[1] || ''; break; }
+  }
+  const curOf = (s: string) => /USD|US\$|美元|美金/i.test(s) ? 'USD' : /AUD|澳幣/i.test(s) ? 'AUD' : /JPY|日圓|日幣/i.test(s) ? 'JPY' : /CNY|人民幣|RMB/i.test(s) ? 'CNY' : /NTD|TWD|NT\$|臺幣|台幣/i.test(s) ? 'TWD' : '';
+  out.currency = curOf(curTag) || (() => { // 沒寫在保費旁邊：看整頁哪個幣別出現最多
+    const cnt = (re: RegExp) => (t.match(re) || []).length;
+    const c = [['TWD', cnt(/NTD|新臺幣|新台幣/g)], ['USD', cnt(/USD|美元|美金/g)], ['AUD', cnt(/AUD|澳幣/g)], ['JPY', cnt(/JPY|日圓/g)]] as [string, number][];
+    c.sort((a, b) => b[1] - a[1]); return c[0][1] > 0 ? c[0][0] : 'TWD';
+  })();
   const fq = t.match(/半年繳|年繳|季繳|月繳/); if (fq) out.freq = { 年繳: 12, 半年繳: 6, 季繳: 3, 月繳: 1 }[fq[0]];
-  const pm = t.match(/(?:應繳保險費|應繳保費|首期保險費|首期保費|每期保險費|每期保費|折扣後保費|年繳保費|月繳保費|保險費)[^\d]{0,12}([\d,]+(?:\.\d+)?)/); if (pm && num(pm[1]) > 0) out.premium = num(pm[1]);
-  const yr = t.match(/繳費(?:年期|期間|年限)[^\d]{0,8}(\d{1,2})\s*年/) || t.match(/(\d{1,2})\s*年期/); if (yr) out.years = Number(yr[1]);
-  const dt = t.match(/(?:契約生效日|保單生效日|生效日期|生效日|契約始期|保險始期|投保始期)[^\d]{0,10}(?:民國)?\s*(\d{2,4})\s*[年/.-]\s*(\d{1,2})\s*[月/.-]\s*(\d{1,2})/);
-  if (dt) { let y = Number(dt[1]); if (y < 1911) y += 1911; out.start = `${y}-${String(dt[2]).padStart(2, '0')}-${String(dt[3]).padStart(2, '0')}`; }
-  const sm = t.match(/(?:保險金額|基本保額|保額)[^\d]{0,10}([\d,]+(?:\.\d+)?)\s*(萬)?/); if (sm) out.sum = num(sm[1]) * (sm[2] ? 10000 : 1);
+  const yr = t.match(/繳費(?:年期|期間|年限)[^\d]{0,8}(\d{1,2})\s*年/) || t.match(/(\d{1,2})\s*年(?:期|繳費)/); if (yr && Number(yr[1]) <= 40) out.years = Number(yr[1]);
+  const ymd = (y: number, m: number, d: number) => { if (y < 1911) y += 1911; return m >= 1 && m <= 12 && d >= 1 && d <= 31 ? `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : undefined; };
+  const dt = t.match(/(?:契約生效日|保單生效日|生效日期|生效日|契約始期|保險始期|投保始期)[^\d]{0,10}(?:民國)?\s*(\d{2,4})\s*[年/.-]\s*(\d{1,2})\s*[月/.-]\s*(\d{1,2})/)
+    || t.match(/(?:收費日期|繳費日期)[^\d]{0,6}(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (dt) out.start = ymd(Number(dt[1]), Number(dt[2]), Number(dt[3]));
+  else { const c7 = t.match(/(?:開立日期|填發日期|要保日期)[^\d]{0,4}(\d{3})(\d{2})(\d{2})/); if (c7) out.start = ymd(Number(c7[1]), Number(c7[2]), Number(c7[3])); }
+  const sm = t.match(/(?:保險金額|基本保額|主約保額|保額)[^\d]{0,10}?(?:NTD|USD|新臺幣|美元)?\s*([\d,]+(?:\.\d+)?)\s*(萬)?/); if (sm) out.sum = num(sm[1]) * (sm[2] ? 10000 : 1);
   return out;
 }
 
@@ -56,8 +74,8 @@ const TYPES: [RegExp, string, string][] = [
   [/實支實付|住院醫療|醫療(?:保險|險)|手術/, '醫療險', '住院、手術花的醫藥費可以申請理賠。'],
   [/癌症|防癌/, '癌症險', '確診癌症、癌症治療可以理賠。'],
   [/重大疾病|重大傷病|重疾/, '重大疾病險', '得到重大疾病一次給一筆錢。'],
-  [/意外|傷害保險|傷害險/, '意外險', '意外受傷、意外身故殘廢可以理賠。'],
-  [/長期照顧|長照|失能/, '長照／失能險', '需要長期照顧或失能時按月給付。'],
+  [/意外|傷害保險|傷害險|傷害醫療/, '意外險', '意外受傷、意外身故殘廢可以理賠。'],
+  [/長期照顧|長照|失能(?:扶助|保險|險)/, '長照／失能險', '需要長期照顧或失能時按月給付。'],
 ];
 export function policyTypes(text: string): { label: string; desc: string }[] {
   const t = text.normalize('NFKC'); const out: { label: string; desc: string }[] = [];

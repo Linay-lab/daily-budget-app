@@ -5,7 +5,6 @@ import { useData } from '@/lib/store';
 import { sb, isDemo } from '@/lib/supabase';
 import { Asset, CUR, FREQ, LoanData, PolicyData, loanCalc, parsePolicy, policyCalc, policyTypes } from '@/lib/assets';
 import { readPolicyText } from '@/lib/policyRead';
-import { readPdf } from './PayslipImport';
 import { Modal, useAsync, useToast } from './ui';
 
 const ym2 = (ym?: string | null) => (ym ? `${ym.slice(0, 4)}/${Number(ym.slice(5, 7))}` : '—');
@@ -39,6 +38,15 @@ export function Assets({ hide, stockValue }: { hide: boolean; stockValue: number
   const net = cash + stockValue + fxTwd + polVal - owed - loanBal;
   const monthlyIns = pol.reduce((s, a) => { const c = policyCalc(a.data, D.today); return s + (c.left > 0 ? c.monthly * rate(a.data.currency, a) : 0); }, 0);
 
+  // 用存起來的保單檔重新判讀（讀取規則改進後可以用這個更新）
+  const reread = (a: Asset) => run(async () => {
+    const { data: blob, error } = await sb().storage.from('budget-files').download(a.file_path!); if (error) throw error;
+    const text = await readPolicyText({ name: a.file_path!, type: blob.type, data: await blob.arrayBuffer() });
+    const p = parsePolicy(text); const types = policyTypes(text);
+    const missing = [!(p.premium || a.data.premium) && '保費', !(p.years || a.data.years) && '繳費年期', !(p.start || a.data.start) && '生效日'].filter(Boolean);
+    const data = { ...a.data, ...Object.fromEntries(Object.entries(p).filter(([k, v]) => k !== 'name' && v != null)), types: types.length ? types : a.data.types, missing: missing.length ? missing : undefined };
+    const { error: e2 } = await sb().from('assets').update({ data }).eq('id', a.id); if (e2) throw e2; await load();
+  }, '已重新讀取');
   if (list === null) return null;
   return (
     <>
@@ -84,6 +92,7 @@ export function Assets({ hide, stockValue }: { hide: boolean; stockValue: number
                 <div className="row" style={{ gap: 6, marginTop: 6 }}>
                   {a.file_path && <button type="button" className="mini" onClick={() => run(async () => { const { data, error } = await sb().storage.from('budget-files').createSignedUrl(a.file_path!, 600); if (error) throw error; window.open(data.signedUrl, '_blank'); })}>看保單</button>}
                   <button type="button" className="mini pri" onClick={() => setEdit({ kind: 'policy', a })}>補資料</button>
+                {a.file_path && <button type="button" className="mini" onClick={() => reread(a)}>重新讀取</button>}
                 </div>
               </li>);
             const c = policyCalc(p, D.today); const r = rate(p.currency, a); const cur = p.currency === 'TWD' ? '' : ` ${CUR[p.currency] || p.currency}`; return (
@@ -101,6 +110,7 @@ export function Assets({ hide, stockValue }: { hide: boolean; stockValue: number
               <div className="row" style={{ gap: 6, marginTop: 6 }}>
                 {a.file_path && <button type="button" className="mini" onClick={() => run(async () => { const { data, error } = await sb().storage.from('budget-files').createSignedUrl(a.file_path!, 600); if (error) throw error; window.open(data.signedUrl, '_blank'); })}>看保單</button>}
                 <button type="button" className="mini" onClick={() => setEdit({ kind: 'policy', a })}>修改</button>
+                {a.file_path && <button type="button" className="mini" onClick={() => reread(a)}>重新讀取</button>}
               </div>
             </li>); })}</ul></>}
       </section>
@@ -140,17 +150,15 @@ function AssetForm({ kind, a, rates, onClose, onSaved }: { kind: Asset['kind']; 
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function readFile(fl: File, password = '') {
-    setFile(fl); setMsg('');
-    if (!/pdf$/i.test(fl.type) && !/\.pdf$/i.test(fl.name)) { setMsg('圖片會存起來方便之後看，但沒辦法自動讀字，資料請自己填。'); return; }
+    setFile(fl); setMsg('讀取中…');
     try {
-      const items = await readPdf(fl, password);
-      const text = items.sort((x, y) => y.y - x.y || x.x - y.x).map(i => i.str).join(' ');
+      const text = await readPolicyText(await toBuf(fl), password, (p, m) => setMsg(m || `辨識文字中 ${Math.round(p * 100)}%`));
       const p = parsePolicy(text);
       if (p.name && !name) setName(p.name);
       setF(o => ({ ...o, ...Object.fromEntries(Object.entries(p).filter(([k, v]) => k !== 'name' && v != null && v !== '').map(([k, v]) => [k, String(v)])) }));
       const got = ['premium', 'freq', 'years', 'start'].filter(k => (p as any)[k]).length;
-      setMsg(text.trim().length < 20 ? '這份 PDF 是掃描圖片，讀不到文字，資料請自己填。' : got ? `已讀出 ${got} 項資料，請核對一下，不對的直接改。` : '讀不太出來，資料請自己填。');
-    } catch (e: any) { setMsg(e?.name === 'PasswordException' ? (password ? '密碼不正確' : '這份 PDF 有密碼，請在下面輸入') : '打不開這份 PDF'); }
+      setMsg(got ? `已讀出 ${got} 項資料，請核對一下，不對的直接改。` : '讀不太出來，資料請自己填。');
+    } catch (e: any) { setMsg(e?.name === 'PasswordException' ? (password ? '密碼不正確' : '這份 PDF 有密碼，請在下面輸入') : '打不開這個檔案：' + (e?.message || e)); }
   }
 
   async function save(e: React.FormEvent) {
@@ -279,16 +287,19 @@ function FxExchange({ a, dir, rate, onClose, onSaved }: { a: Asset; dir: 'in' | 
 }
 
 /** 一次上傳好幾張保單：自動讀字（PDF 或照片 OCR）→ 判斷保險種類、保費、年期 → 直接存好 */
+type Buf = { name: string; type: string; data: ArrayBuffer };
+const toBuf = async (f: File): Promise<Buf> => ({ name: f.name, type: f.type, data: await f.arrayBuffer() });
+
 function PolicyImport({ files, onClose, onSaved }: { files: File[]; onClose: () => void; onSaved: () => Promise<void> }) {
   const D = useData();
-  type St = { file: File; state: 'wait' | 'read' | 'pw' | 'done' | 'err'; msg?: string; pct?: number; pw?: string; result?: { name: string; types: string[]; line: string; missing: string[] } };
+  type St = { file: File; buf?: Buf; state: 'wait' | 'read' | 'pw' | 'done' | 'err'; msg?: string; pct?: number; pw?: string; result?: { name: string; types: string[]; line: string; missing: string[] } };
   const [items, setItems] = useState<St[]>(() => files.map(f => ({ file: f, state: 'wait' })));
   const upd = (i: number, p: Partial<St>) => setItems(xs => xs.map((x, j) => (j === i ? { ...x, ...p } : x)));
 
-  const one = useCallback(async (i: number, file: File, password = '') => {
+  const one = useCallback(async (i: number, file: File, buf: Buf, password = '') => {
     upd(i, { state: 'read', msg: '讀取中…', pct: 0 });
     try {
-      const text = await readPolicyText(file, password, pct => upd(i, { msg: `辨識文字中 ${Math.round(pct * 100)}%`, pct }));
+      const text = await readPolicyText(buf, password, (pct, m) => upd(i, { msg: m || `辨識文字中 ${Math.round(pct * 100)}%`, pct }));
       const p = parsePolicy(text); const types = policyTypes(text);
       const cur = p.currency || 'TWD';
       const rec = D.recurring.find(r => r.active && (cur === 'USD' ? /美元|美金/.test(r.name) : /臺幣|台幣/.test(r.name)) && /保/.test(r.name));
@@ -298,7 +309,8 @@ function PolicyImport({ files, onClose, onSaved }: { files: File[]; onClose: () 
       if (!isDemo()) {
         const { data: u } = await sb().auth.getUser(); const ext = (file.name.split('.').pop() || 'pdf').toLowerCase();
         file_path = `${u.user!.id}/policies/${crypto.randomUUID()}.${ext}`;
-        const { error } = await sb().storage.from('budget-files').upload(file_path, file, { contentType: file.type || undefined }); if (error) throw error;
+        const { error } = await sb().storage.from('budget-files').upload(file_path, new Blob([buf.data], { type: buf.type || 'application/octet-stream' }), { contentType: buf.type || undefined });
+        if (error) file_path = null; // 檔案存不了（太大等）就只存整理好的資料
       }
       const data = { insurer: p.insurer || '', currency: cur, premium: p.premium || 0, freq: p.freq || 12, years: p.years || 0, start: p.start || '', sum: p.sum, recurring_id: rec?.id, types, missing: missing.length ? missing : undefined };
       const { error } = await sb().from('assets').insert({ kind: 'policy', name, data, file_path }); if (error) throw error;
@@ -311,7 +323,9 @@ function PolicyImport({ files, onClose, onSaved }: { files: File[]; onClose: () 
     }
   }, [D.recurring]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { (async () => { for (let i = 0; i < files.length; i++) await one(i, files[i]); await onSaved(); })(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // iPhone 從「檔案」選的檔，過一下子可能就讀不到了，所以先全部讀進記憶體
+  const bufs = useMemo(() => Promise.all(files.map(f => toBuf(f).catch(() => null))), [files]);
+  useEffect(() => { (async () => { const bs = await bufs; for (let i = 0; i < files.length; i++) { const b = bs[i]; if (!b) { upd(i, { state: 'err', msg: '讀不到這個檔案，請重新選一次（iCloud 的檔案要先下載到手機）' }); continue; } upd(i, { buf: b }); await one(i, files[i], b); } await onSaved(); })(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const busy = items.some(x => x.state === 'wait' || x.state === 'read');
 
   return (
@@ -323,7 +337,7 @@ function PolicyImport({ files, onClose, onSaved }: { files: File[]; onClose: () 
             <small>{x.state === 'done' ? '✓ 已整理' : x.state === 'err' ? '✗' : x.state === 'pw' ? '🔒' : x.state === 'wait' ? '等待中' : '⋯'}</small></div>
           {x.state === 'read' && <div className="bar"><i style={{ width: `${Math.round((x.pct || 0) * 100)}%` }} /></div>}
           {x.msg && <small className={x.state === 'err' || x.state === 'pw' ? 'warn-t' : 'muted'}>{x.msg}</small>}
-          {x.state === 'pw' && <div className="row" style={{ gap: 6, marginTop: 6 }}><input type="password" placeholder="PDF 密碼（不會存起來）" value={x.pw || ''} onChange={e => upd(i, { pw: e.target.value })} /><button type="button" className="mini" onClick={async () => { await one(i, x.file, x.pw || ''); await onSaved(); }}>開啟</button></div>}
+          {x.state === 'pw' && <div className="row" style={{ gap: 6, marginTop: 6 }}><input type="password" placeholder="PDF 密碼（不會存起來）" value={x.pw || ''} onChange={e => upd(i, { pw: e.target.value })} /><button type="button" className="mini" onClick={async () => { if (x.buf) { await one(i, x.file, x.buf, x.pw || ''); await onSaved(); } }}>開啟</button></div>}
           {x.result && <div className="imp-res">
             <b>{x.result.name}</b>
             {x.result.types.length > 0 && <div className="ptypes">{x.result.types.map(t => <span key={t} className="tag">{t}</span>)}</div>}
