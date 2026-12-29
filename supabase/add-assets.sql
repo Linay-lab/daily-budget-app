@@ -1,0 +1,2 @@
+-- 外幣帳戶、保險、貸款（已在 Supabase 執行過）：budget.assets（kind=policy/loan/fx，data jsonb，file_path 指向 Storage）
+-- Storage bucket budget-files（私有），每人只能讀寫自己 user_id 開頭的資料夾

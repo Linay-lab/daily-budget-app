@@ -8,7 +8,7 @@ import { AccountSelect } from './Pickers';
 import { SalaryPlan } from './Salary';
 
 /** 在瀏覽器裡解開（含密碼的）PDF 並取出文字位置；檔案與密碼都不會上傳或儲存 */
-async function readPdf(file: File, password: string): Promise<PdfItem[]> {
+export async function readPdf(file: File, password: string): Promise<PdfItem[]> {
   const pdfjs = await import('pdfjs-dist');
   pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
   const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), password: password || undefined, cMapUrl: '/cmaps/', cMapPacked: true }).promise;

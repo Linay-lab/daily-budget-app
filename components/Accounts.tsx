@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Account, START_DATE, START_TS, accountLedger, balance, cardBill, nt, num } from '@/lib/logic';
 import { useData } from '@/lib/store';
 import { Stocks } from './Stocks';
+import { Assets } from './Assets';
 import { Modal, Seg, useAsync } from './ui';
 
 const TYPE: Record<string, string> = { bank: '銀行', card: '信用卡', cash: '現金／電子支付' };
@@ -20,7 +21,7 @@ export default function Accounts() {
   const [del, setDel] = useState<Account | null>(null);
   const [sorting, setSorting] = useState(false);
   const [fix, setFix] = useState<Account | null>(null); const [fixVal, setFixVal] = useState(''); const [fixMode, setFixMode] = useState<'spent' | 'adjust'>('spent');
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(false); const [stockValue, setStockValue] = useState(0);
   const [eStmt, setEStmt] = useState(''); const [eDue, setEDue] = useState(''); const [eReb, setEReb] = useState(''); const [eAuto, setEAuto] = useState(''); const [payReb, setPayReb] = useState('');
   const [pay, setPay] = useState<Account | null>(null); const [payFrom, setPayFrom] = useState(''); const [payAmt, setPayAmt] = useState(''); const [payDate, setPayDate] = useState('');
   const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
@@ -69,7 +70,9 @@ export default function Accounts() {
         </div>
       </section>
 
-      <Stocks hide={hide} />
+      <Stocks hide={hide} onValue={setStockValue} />
+
+      <Assets hide={hide} stockValue={stockValue} />
 
       {!adding ? <button className="big-btn" onClick={() => setAdding(true)}>＋ 新增帳戶</button> : (
         <section className="card">

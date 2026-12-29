@@ -10,7 +10,7 @@ type Side = 'buy' | 'sell' | 'div';
 const SIDE: Record<Side, string> = { buy: '買進', sell: '賣出', div: '現金股利' };
 
 /** 帳戶頁的「股票」：自己記買賣，股價自動抓證交所 */
-export function Stocks({ hide }: { hide: boolean }) {
+export function Stocks({ hide, onValue }: { hide: boolean; onValue?: (v: number) => void }) {
   const D = useData(); const run = useAsync(); const toast = useToast();
   const [trades, setTrades] = useState<Trade[] | null>(null);
   const [quotes, setQuotes] = useState<Record<string, Quote>>({});
@@ -37,8 +37,9 @@ export function Stocks({ hide }: { hide: boolean }) {
   const codesKey = live.map(h => h.code).join(',');
   useEffect(() => { if (codesKey) fetchQuotes(codesKey.split(',')); }, [codesKey, fetchQuotes]);
 
-  if (trades === null) return null;
   const value = live.reduce((s, h) => s + (quotes[h.code] ? quotes[h.code].price * h.shares : h.cost), 0);
+  useEffect(() => { onValue?.(Math.round(value)); }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (trades === null) return null;
   const cost = live.reduce((s, h) => s + h.cost, 0);
   const pl = value - cost; const day = live.reduce((s, h) => s + (quotes[h.code] && quotes[h.code].prev ? (quotes[h.code].price - quotes[h.code].prev) * h.shares : 0), 0);
   const sh = (n: number) => (n % 1000 === 0 && n >= 1000 ? `${n / 1000} 張` : `${num(n)} 股`);

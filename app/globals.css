@@ -412,3 +412,16 @@ details.fold details{margin-top:12px}
 /* 台股習慣：漲紅跌綠 */
 .stocks .pos,.stocks b.pos,.hold li .r small.pos{color:#c4685c}
 .stocks .neg,.stocks b.neg,.hold li .r small.neg{color:#5f8f6e}
+.networth li{display:flex;justify-content:space-between;padding:6px 0;font-size:14px}
+.networth li b{font-variant-numeric:tabular-nums}
+.networth li.minus b{color:var(--coral)}
+.asset-list>li{padding:12px 0!important;display:block}
+.pol-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px 10px;margin:8px 0 6px}
+.pol-grid span{display:flex;flex-direction:column;font-size:12px;color:var(--soft)}
+.pol-grid b{font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums}
+.pol-grid small{font-size:11.5px}
+.bar{height:6px;border-radius:99px;background:var(--line);overflow:hidden;margin:6px 0}
+.bar i{display:block;height:100%;background:var(--acc);border-radius:99px}
+.pos-g{color:#6f9479}
+.file-btn{display:inline-flex;align-items:center;cursor:pointer}
+.upload{padding:10px 12px;border:1px dashed var(--line);border-radius:12px;background:var(--tint)}
