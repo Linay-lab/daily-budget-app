@@ -41,7 +41,9 @@ export function Stocks({ hide, onValue }: { hide: boolean; onValue?: (v: number)
   useEffect(() => { onValue?.(Math.round(value)); }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
   if (trades === null) return null;
   const cost = live.reduce((s, h) => s + h.cost, 0);
-  const pl = value - cost; const day = live.reduce((s, h) => s + (quotes[h.code] && quotes[h.code].prev ? (quotes[h.code].price - quotes[h.code].prev) * h.shares : 0), 0);
+  // 跟券商一樣：預估損益＝市值 − 賣出手續費 − 證交稅 − 成本
+  const sellCost = (h: Holding, v: number) => fee(v, h.shares) + tax(h.code, v);
+  const pl = live.reduce((s, h) => { const q = quotes[h.code]; if (!q) return s; const v = q.price * h.shares; return s + v - sellCost(h, v) - h.cost; }, 0); const day = live.reduce((s, h) => s + (quotes[h.code] && quotes[h.code].prev ? (quotes[h.code].price - quotes[h.code].prev) * h.shares : 0), 0);
   const sh = (n: number) => (n % 1000 === 0 && n >= 1000 ? `${n / 1000} 張` : `${num(n)} 股`);
   const sign = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '') + (hide ? '＊＊' : num(Math.abs(Math.round(n))));
 
@@ -54,20 +56,20 @@ export function Stocks({ hide, onValue }: { hide: boolean; onValue?: (v: number)
       {!hs.length ? <p className="note">買了股票就記一筆：錢從銀行扣，不算花費。股價會自動抓證交所的行情，幫你算市值和賺賠。</p> : <>
         {live.length > 0 && <div className="kpi">
           <div><span>市值</span><b>{M(value)}</b></div>
-          <div><span>未實現損益</span><b className={pl < 0 ? 'neg' : 'pos'}>{sign(pl)}<small>{cost ? ` ${pl >= 0 ? '+' : ''}${((pl / cost) * 100).toFixed(1)}%` : ''}</small></b></div>
+          <div><span>預估損益</span><b className={pl < 0 ? 'neg' : 'pos'}>{sign(pl)}<small>{cost ? ` ${pl >= 0 ? '+' : ''}${((pl / cost) * 100).toFixed(2)}%` : ''}</small></b></div>
           <div><span>成本</span><b>{M(cost)}</b></div>
           <div><span>今天漲跌</span><b className={day < 0 ? 'neg' : day > 0 ? 'pos' : ''}>{sign(day)}</b></div>
         </div>}
         <ul className="plain hold">
-          {live.map(h => { const q = quotes[h.code]; const v = q ? q.price * h.shares : 0; const p = q ? v - h.cost : 0; return (
+          {live.map(h => { const q = quotes[h.code]; const v = q ? q.price * h.shares : 0; const p = q ? v - sellCost(h, v) - h.cost : 0; return (
             <li key={h.code}><button type="button" onClick={() => setDetail(h.code)}>
               <span><b>{h.name}</b> <small>{h.code}・{sh(h.shares)}・均價 {hide ? '＊' : (h.cost / h.shares).toFixed(2)}</small></span>
-              <span className="r">{q ? <><b>{q.price}</b><small className={p < 0 ? 'neg' : 'pos'}>{sign(p)}（{p >= 0 ? '+' : ''}{((p / h.cost) * 100).toFixed(1)}%）</small></> : <small className="muted">抓不到股價</small>}</span>
+              <span className="r">{q ? <><b>{q.price}</b><small className={p < 0 ? 'neg' : 'pos'}>{sign(p)}（{p >= 0 ? '+' : ''}{((p / h.cost) * 100).toFixed(2)}%）</small></> : <small className="muted">抓不到股價</small>}</span>
             </button></li>); })}
           {hs.filter(h => h.shares <= 0).map(h => <li key={h.code}><button type="button" onClick={() => setDetail(h.code)}><span><b>{h.name}</b> <small>{h.code}・已賣完</small></span><span className="r"><small className={h.realized < 0 ? 'neg' : 'pos'}>已實現 {sign(h.realized)}</small></span></button></li>)}
         </ul>
         <div className="row between" style={{ marginTop: 6 }}>
-          <small className="muted">{qErr ? '股價暫時抓不到，市值先用成本算' : Object.values(quotes)[0]?.time ? `股價時間 ${Object.values(quotes)[0].time}` : ''}</small>
+          <small className="muted">{qErr ? '股價暫時抓不到，市值先用成本算' : <>預估損益已扣賣出手續費和證交稅{Object.values(quotes)[0]?.time ? `・股價 ${Object.values(quotes)[0].time.replace(/^(\d{4})(\d{2})(\d{2})\s*(\d{2}:\d{2}).*$/, '$2/$3 $4')}` : ''}</>}</small>
           {live.length > 0 && <button type="button" className="link" onClick={async () => { await fetchQuotes(live.map(h => h.code)); toast('股價已更新'); }}>更新股價</button>}
         </div>
       </>}
