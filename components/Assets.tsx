@@ -3,7 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { balance, nt, num } from '@/lib/logic';
 import { useData } from '@/lib/store';
 import { sb, isDemo } from '@/lib/supabase';
-import { Asset, CUR, FREQ, LoanData, PolicyData, loanCalc, parsePolicy, policyCalc } from '@/lib/assets';
+import { Asset, CUR, FREQ, LoanData, PolicyData, loanCalc, parsePolicy, policyCalc, policyTypes } from '@/lib/assets';
+import { readPolicyText } from '@/lib/policyRead';
 import { readPdf } from './PayslipImport';
 import { Modal, useAsync, useToast } from './ui';
 
@@ -17,6 +18,7 @@ export function Assets({ hide, stockValue }: { hide: boolean; stockValue: number
   const [rates, setRates] = useState<Record<string, number>>({}); const [rateSrc, setRateSrc] = useState('');
   const [edit, setEdit] = useState<{ kind: Asset['kind']; a?: Asset } | null>(null);
   const [fxAct, setFxAct] = useState<{ a: Asset; dir: 'in' | 'out' } | null>(null);
+  const [importFiles, setImportFiles] = useState<File[] | null>(null);
   const M = (n: number) => (hide ? '＊＊＊＊' : nt(n));
 
   const load = useCallback(async () => {
@@ -69,12 +71,25 @@ export function Assets({ hide, stockValue }: { hide: boolean; stockValue: number
       </section>
 
       <section className="card">
-        <div className="row between" style={{ alignItems: 'center' }}><h2 style={{ margin: 0 }}>🛡️ 保險</h2><button type="button" className="mini" onClick={() => setEdit({ kind: 'policy' })}>＋ 新增保單</button></div>
-        {!pol.length ? <p className="note">上傳保單 PDF，會自動讀出保費、繳別、繳費年期和生效日，算出每個月要繳多少、還剩幾期。</p> : <>
+        <div className="row between" style={{ alignItems: 'center' }}><h2 style={{ margin: 0 }}>🛡️ 保險</h2><label className="mini pri file-btn">＋ 上傳保單<input type="file" accept="application/pdf,image/*" multiple hidden onChange={e => { const fs = [...(e.target.files || [])]; if (fs.length) setImportFiles(fs); e.target.value = ''; }} /></label></div>
+        {!pol.length ? <p className="note">按「上傳保單」選 PDF 或照片（可以一次選好幾張），會自動看出是什麼保險、每期繳多少、還剩幾期，直接整理好。<button type="button" className="link" onClick={() => setEdit({ kind: 'policy' })}>自己輸入</button></p> : <>
           <p className="muted small" style={{ margin: '4px 0 0' }}>保費平均每月約 {M(monthlyIns)}</p>
-          <ul className="plain asset-list">{pol.map(a => { const p = a.data as PolicyData; const c = policyCalc(p, D.today); const r = rate(p.currency, a); const cur = p.currency === 'TWD' ? '' : ` ${CUR[p.currency] || p.currency}`; return (
+          <ul className="plain asset-list">{pol.map(a => { const p = a.data as PolicyData & { types?: { label: string; desc: string }[]; missing?: string[] };
+            if (p.missing?.length) return (
+              <li key={a.id}>
+                <div className="row between"><b>{a.name}</b>{p.insurer && !a.name.startsWith(p.insurer) && <small className="muted">{p.insurer}</small>}</div>
+                {p.types?.length ? <div className="ptypes">{p.types.map(t => <span key={t.label} className="tag">{t.label}</span>)}</div> : null}
+                {p.types?.[0] && <small className="muted">{p.types[0].desc}</small>}
+                <p className="note warn-t" style={{ margin: '6px 0 0' }}>讀不出：{p.missing.join('、')}。可以看保單找到後按「修改」補上。</p>
+                <div className="row" style={{ gap: 6, marginTop: 6 }}>
+                  {a.file_path && <button type="button" className="mini" onClick={() => run(async () => { const { data, error } = await sb().storage.from('budget-files').createSignedUrl(a.file_path!, 600); if (error) throw error; window.open(data.signedUrl, '_blank'); })}>看保單</button>}
+                  <button type="button" className="mini pri" onClick={() => setEdit({ kind: 'policy', a })}>補資料</button>
+                </div>
+              </li>);
+            const c = policyCalc(p, D.today); const r = rate(p.currency, a); const cur = p.currency === 'TWD' ? '' : ` ${CUR[p.currency] || p.currency}`; return (
             <li key={a.id}>
-              <div className="row between"><b>{a.name}</b><small className="muted">{p.insurer || ''}</small></div>
+              <div className="row between"><b>{a.name}</b>{p.insurer && !a.name.startsWith(p.insurer) && <small className="muted">{p.insurer}</small>}</div>
+              {p.types?.length ? <div className="ptypes">{p.types.map(t => <span key={t.label} className="tag" title={t.desc}>{t.label}</span>)}</div> : null}
               <div className="pol-grid">
                 <span>每期<b>{num(p.premium)}{cur}</b><small>{FREQ[p.freq] || ''}{p.currency !== 'TWD' && r ? `（約 ${num(Math.round(p.premium * r))} 元）` : ''}</small></span>
                 <span>每月約<b>{num(Math.round(c.monthly * (r || 1)))}</b><small>台幣</small></span>
@@ -103,6 +118,7 @@ export function Assets({ hide, stockValue }: { hide: boolean; stockValue: number
       </section>
 
       {edit && <AssetForm kind={edit.kind} a={edit.a} rates={rates} onClose={() => setEdit(null)} onSaved={load} />}
+      {importFiles && <PolicyImport files={importFiles} onClose={() => setImportFiles(null)} onSaved={load} />}
       {fxAct && <FxExchange a={fxAct.a} dir={fxAct.dir} rate={rate(fxAct.a.data.currency, fxAct.a)} onClose={() => setFxAct(null)} onSaved={load} />}
     </>
   );
@@ -144,7 +160,7 @@ function AssetForm({ kind, a, rates, onClose, onSaved }: { kind: Asset['kind']; 
     let data: any;
     if (kind === 'policy') {
       if (!n('premium') || !n('years') || !f.start) { toast('請填每期保費、繳費年期和生效日'); return; }
-      data = { insurer: f.insurer || '', currency: f.currency || 'TWD', premium: n('premium'), freq: n('freq') || 12, years: n('years'), start: f.start, sum: n('sum') || undefined, value: n('value') || undefined, rate: n('rate') || undefined, recurring_id: f.recurring_id || undefined };
+      data = { ...d, insurer: f.insurer || '', currency: f.currency || 'TWD', premium: n('premium'), freq: n('freq') || 12, years: n('years'), start: f.start, sum: n('sum') || undefined, value: n('value') || undefined, rate: n('rate') || undefined, recurring_id: f.recurring_id || undefined, missing: undefined };
     } else if (kind === 'loan') {
       if (!n('balance0') || !n('monthly')) { toast('請填剩多少和每月還多少'); return; }
       data = { balance0: n('balance0'), asOf: f.asOf || D.today, monthly: n('monthly'), rate: n('rate') || undefined, recurring_id: f.recurring_id || undefined };
@@ -258,6 +274,64 @@ function FxExchange({ a, dir, rate, onClose, onSaved }: { a: Asset; dir: 'in' | 
         <p className="note" style={{ marginTop: 0 }}>台幣金額照銀行實際扣（入）的填；沒填就用目前匯率 {rate || '—'} 估算。換匯只是錢換地方放，不算花費也不算收入。</p>
         <div className="row end"><button type="button" onClick={onClose}>取消</button><button className="pri">記錄</button></div>
       </form>
+    </Modal>
+  );
+}
+
+/** 一次上傳好幾張保單：自動讀字（PDF 或照片 OCR）→ 判斷保險種類、保費、年期 → 直接存好 */
+function PolicyImport({ files, onClose, onSaved }: { files: File[]; onClose: () => void; onSaved: () => Promise<void> }) {
+  const D = useData();
+  type St = { file: File; state: 'wait' | 'read' | 'pw' | 'done' | 'err'; msg?: string; pct?: number; pw?: string; result?: { name: string; types: string[]; line: string; missing: string[] } };
+  const [items, setItems] = useState<St[]>(() => files.map(f => ({ file: f, state: 'wait' })));
+  const upd = (i: number, p: Partial<St>) => setItems(xs => xs.map((x, j) => (j === i ? { ...x, ...p } : x)));
+
+  const one = useCallback(async (i: number, file: File, password = '') => {
+    upd(i, { state: 'read', msg: '讀取中…', pct: 0 });
+    try {
+      const text = await readPolicyText(file, password, pct => upd(i, { msg: `辨識文字中 ${Math.round(pct * 100)}%`, pct }));
+      const p = parsePolicy(text); const types = policyTypes(text);
+      const cur = p.currency || 'TWD';
+      const rec = D.recurring.find(r => r.active && (cur === 'USD' ? /美元|美金/.test(r.name) : /臺幣|台幣/.test(r.name)) && /保/.test(r.name));
+      const missing = [!p.premium && '保費', !p.years && '繳費年期', !p.start && '生效日'].filter(Boolean) as string[];
+      const name = p.name || types[0]?.label || file.name.replace(/\.[^.]+$/, '');
+      let file_path: string | null = null;
+      if (!isDemo()) {
+        const { data: u } = await sb().auth.getUser(); const ext = (file.name.split('.').pop() || 'pdf').toLowerCase();
+        file_path = `${u.user!.id}/policies/${crypto.randomUUID()}.${ext}`;
+        const { error } = await sb().storage.from('budget-files').upload(file_path, file, { contentType: file.type || undefined }); if (error) throw error;
+      }
+      const data = { insurer: p.insurer || '', currency: cur, premium: p.premium || 0, freq: p.freq || 12, years: p.years || 0, start: p.start || '', sum: p.sum, recurring_id: rec?.id, types, missing: missing.length ? missing : undefined };
+      const { error } = await sb().from('assets').insert({ kind: 'policy', name, data, file_path }); if (error) throw error;
+      const curName = cur === 'TWD' ? '元' : ` ${CUR[cur] || cur}`;
+      const line = [p.insurer, p.premium ? `${FREQ[p.freq || 12]} ${num(p.premium)}${curName}` : '', p.years ? `繳 ${p.years} 年` : '', p.start ? `${p.start.slice(0, 4)} 年生效` : ''].filter(Boolean).join('・');
+      upd(i, { state: 'done', msg: '', result: { name, types: types.map(t => t.label), line, missing } });
+    } catch (e: any) {
+      if (e?.name === 'PasswordException') upd(i, { state: 'pw', msg: password ? '密碼不正確，再試一次' : '這份 PDF 有密碼' });
+      else upd(i, { state: 'err', msg: '讀取失敗：' + (e?.message || e) });
+    }
+  }, [D.recurring]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { (async () => { for (let i = 0; i < files.length; i++) await one(i, files[i]); await onSaved(); })(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const busy = items.some(x => x.state === 'wait' || x.state === 'read');
+
+  return (
+    <Modal title="整理保單" open onClose={() => { if (!busy) onClose(); }}>
+      <p className="note" style={{ marginTop: 0 }}>照片要辨識文字，一張大約 10–30 秒，第一次會比較久。檔案只在手機上讀，讀完存到你自己的私人空間。</p>
+      <ul className="plain imp-list">{items.map((x, i) => (
+        <li key={i}>
+          <div className="row between"><small className="muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '70%' }}>{x.file.name}</small>
+            <small>{x.state === 'done' ? '✓ 已整理' : x.state === 'err' ? '✗' : x.state === 'pw' ? '🔒' : x.state === 'wait' ? '等待中' : '⋯'}</small></div>
+          {x.state === 'read' && <div className="bar"><i style={{ width: `${Math.round((x.pct || 0) * 100)}%` }} /></div>}
+          {x.msg && <small className={x.state === 'err' || x.state === 'pw' ? 'warn-t' : 'muted'}>{x.msg}</small>}
+          {x.state === 'pw' && <div className="row" style={{ gap: 6, marginTop: 6 }}><input type="password" placeholder="PDF 密碼（不會存起來）" value={x.pw || ''} onChange={e => upd(i, { pw: e.target.value })} /><button type="button" className="mini" onClick={async () => { await one(i, x.file, x.pw || ''); await onSaved(); }}>開啟</button></div>}
+          {x.result && <div className="imp-res">
+            <b>{x.result.name}</b>
+            {x.result.types.length > 0 && <div className="ptypes">{x.result.types.map(t => <span key={t} className="tag">{t}</span>)}</div>}
+            {x.result.line && <small>{x.result.line}</small>}
+            {x.result.missing.length > 0 && <small className="warn-t">讀不出：{x.result.missing.join('、')}（之後按「補資料」）</small>}
+          </div>}
+        </li>))}</ul>
+      <div className="row end" style={{ marginTop: 10 }}><button type="button" className="pri" disabled={busy} onClick={onClose}>{busy ? '整理中…' : '完成'}</button></div>
     </Modal>
   );
 }

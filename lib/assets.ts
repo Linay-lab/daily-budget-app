@@ -45,3 +45,23 @@ export function parsePolicy(text: string): Partial<PolicyData> & { name?: string
   const sm = t.match(/(?:保險金額|基本保額|保額)[^\d]{0,10}([\d,]+(?:\.\d+)?)\s*(萬)?/); if (sm) out.sum = num(sm[1]) * (sm[2] ? 10000 : 1);
   return out;
 }
+
+/** 看保單內容判斷是哪一種保險，附一句白話說明（可能同時有主約和附約） */
+const TYPES: [RegExp, string, string][] = [
+  [/投資型|變額/, '投資型保單', '保費有一部分拿去投資，價值會漲跌。'],
+  [/年金/, '年金險', '偏向存錢、退休後領年金。'],
+  [/利率變動|利變|增額|還本|儲蓄/, '儲蓄型壽險', '繳完會累積保單價值，之後解約或領回可以拿回錢。'],
+  [/定期壽險/, '定期壽險', '約定期間內身故才理賠，保費便宜、到期不退錢。'],
+  [/終身壽險/, '終身壽險', '身故理賠給受益人，保障一輩子。'],
+  [/實支實付|住院醫療|醫療(?:保險|險)|手術/, '醫療險', '住院、手術花的醫藥費可以申請理賠。'],
+  [/癌症|防癌/, '癌症險', '確診癌症、癌症治療可以理賠。'],
+  [/重大疾病|重大傷病|重疾/, '重大疾病險', '得到重大疾病一次給一筆錢。'],
+  [/意外|傷害保險|傷害險/, '意外險', '意外受傷、意外身故殘廢可以理賠。'],
+  [/長期照顧|長照|失能/, '長照／失能險', '需要長期照顧或失能時按月給付。'],
+];
+export function policyTypes(text: string): { label: string; desc: string }[] {
+  const t = text.normalize('NFKC'); const out: { label: string; desc: string }[] = [];
+  for (const [re, label, desc] of TYPES) if (re.test(t) && !out.some(o => o.label === label)) out.push({ label, desc });
+  if (out.some(o => o.label === '儲蓄型壽險')) return out.filter(o => o.label !== '終身壽險');
+  return out;
+}
