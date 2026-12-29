@@ -19,6 +19,6 @@ export function holdings(trades: Trade[]): Holding[] {
   return [...m.values()].sort((a, b) => b.cost - a.cost);
 }
 
-/** 手續費 0.1425%（最低 20 元）；賣出另有證交稅：ETF（00 開頭）0.1%，股票 0.3% */
-export const fee = (v: number) => (v > 0 ? Math.max(20, Math.floor(v * 0.001425)) : 0);
+/** 手續費 0.1425%（整股最低 20 元、零股最低 1 元，各券商不同可自己改）；賣出另有證交稅：ETF（00 開頭）0.1%，股票 0.3% */
+export const fee = (v: number, shares = 1000) => (v > 0 ? Math.max(shares % 1000 === 0 ? 20 : 1, Math.floor(v * 0.001425)) : 0);
 export const tax = (code: string, v: number) => Math.floor(v * (code.startsWith('00') ? 0.001 : 0.003));
